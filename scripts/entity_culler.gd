@@ -14,6 +14,9 @@ func _process(delta:float)->void:
 	var settings:=get_node_or_null("/root/GameSettings")
 	var distance:float=48.0 if not settings else settings.entity_distance_m()
 	var limit:=distance*distance;var position:=player.global_position;var culled:=0
+	# v0.26: в сети хост держит активными сущности и рядом с клиентами (раньше — только у себя)
+	var others:Array=[]
+	if NetSession.is_host(): others=NetSession.remote_wake_positions()
 	var seen:Dictionary={}
 	for group in GROUPS:
 		for node in get_tree().get_nodes_in_group(group):
@@ -21,6 +24,9 @@ func _process(delta:float)->void:
 			seen[node.get_instance_id()]=true
 			var boss:bool=node.is_in_group("block_mother") or node.is_in_group("anaconda")
 			var far:bool=not boss and node.global_position.distance_squared_to(position)>limit
+			if far:
+				for op in others:
+					if node.global_position.distance_squared_to(op)<=limit: far=false;break
 			var was_far:bool=node.get_meta("_culled",false)
 			if far: culled+=1
 			if far==was_far: continue

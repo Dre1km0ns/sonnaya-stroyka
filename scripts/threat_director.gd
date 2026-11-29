@@ -18,7 +18,35 @@ const BOSS_ENEMY_CAP := 2
 
 
 func enemy_cap() -> int:
-	return BOSS_ENEMY_CAP if bool(GameState.get("boss_alive")) else MAX_ENEMIES
+	# v0.26: в сети каждый игрок в Яви добавляет 3 места — мобы появляются и у тех, кто далеко от хоста
+	var extra := 3 * _remote_spawn_players().size()
+	return BOSS_ENEMY_CAP if bool(GameState.get("boss_alive")) else MAX_ENEMIES + extra
+
+
+func _remote_spawn_players() -> Array:
+	## v0.26: аватары клиентов в Яви (хост симулирует мир и вокруг них).
+	var out: Array = []
+	if not NetSession.is_host():
+		return out
+	for av in get_tree().get_nodes_in_group("remote_player"):
+		if is_instance_valid(av) and not bool(av.get_meta("dream", false)) and not bool(av.get("dead")):
+			out.append(av)
+	return out
+
+
+func _spawn_players() -> Array:
+	var out: Array = [player] if player else []
+	out.append_array(_remote_spawn_players())
+	return out
+
+
+func _ground_y(p: Vector3) -> float:
+	for cm in get_tree().get_nodes_in_group("chunk_manager"):
+		if not bool(cm.get("is_dream_layer")) and not bool(cm.get("panorama_mode")) and cm.has_method("walk_height_at"):
+			return float(cm.walk_height_at(floori(p.x), floori(p.z)))
+	return 0.0
+
+
 const NIGHT_SPAWN_FACTOR := 0.6
 ## v0.22: днём мобы появляются на 75% реже — интервал спавна и возрождения призраков ×4.
 const DAY_SPAWN_RATE := 0.25
@@ -154,7 +182,9 @@ func _process(delta: float) -> void:
 		var cmz: Node = null
 		for cm in get_tree().get_nodes_in_group("chunk_manager"):
 			if not bool(cm.get("is_dream_layer")) and not bool(cm.get("panorama_mode")): cmz = cm
-		load("res://scripts/lizard_minion.gd").try_cave_spawn(get_tree(), wake_root, player, cmz)
+		for sp in _spawn_players():
+			if load("res://scripts/lizard_minion.gd").try_cave_spawn(get_tree(), wake_root, sp, cmz) != null:
+				break
 	awake_time += delta
 	GameState.awake_time = awake_time
 	_unstable_cd = maxf(0.0, _unstable_cd - delta)
@@ -195,7 +225,11 @@ func _tick_anaconda() -> Node:
 			chunks = cm
 	_warn_nests(chunks)
 	var script: GDScript = load("res://scripts/boss_anaconda.gd")
-	return script.try_spawn(wake_root, player, chunks)
+	for sp in _spawn_players():   # v0.26: ночью к гнезду может подойти и клиент
+		var a: Node = script.try_spawn(wake_root, sp, chunks)
+		if a != null:
+			return a
+	return null
 
 
 var _nest_warned: Dictionary = {}
@@ -203,14 +237,16 @@ var _nest_warned: Dictionary = {}
 
 func _warn_nests(chunks: Node) -> void:
 	## v0.11: гнездо видно заранее — предупреждение за 20 м, до того как Анаконда сможет прийти.
-	if chunks == null or player == null or GameState.is_dream() or not chunks.has_method("nests_near"):
+	if chunks == null or GameState.is_dream() or not chunks.has_method("nests_near"):
 		return
-	for n in chunks.nests_near(player.global_position, 20.0):
-		if bool(n["taken"]) or _nest_warned.has(str(n["id"])):
-			continue
-		_nest_warned[str(n["id"])] = true
-		GameState.nest_found = true
-		GameState.chat("Гнездо Анаконды рядом. Ночью она выйдет к тому, кто подойдёт к яйцу ближе 12 м. Меч бесполезен — её жгут только ПОСТАВЛЕННЫЕ факелы, лучше 2–3 с разных сторон. Её тело ломает факелы — бери запас.", Color(1.0, 0.7, 0.35))
+	for sp in _spawn_players():
+		if sp == null: continue
+		for n in chunks.nests_near((sp as Node3D).global_position, 20.0):
+			if bool(n["taken"]) or _nest_warned.has(str(n["id"])):
+				continue
+			_nest_warned[str(n["id"])] = true
+			GameState.nest_found = true
+			GameState.chat("Гнездо Анаконды рядом. Ночью она выйдет к тому, кто подойдёт к яйцу ближе 12 м. Меч бесполезен — её жгут только ПОСТАВЛЕННЫЕ факелы, лучше 2–3 с разных сторон. Её тело ломает факелы — бери запас.", Color(1.0, 0.7, 0.35))
 
 
 func _cull_to_cap(cap: int = -1) -> int:
@@ -256,6 +292,19 @@ func _count_enemies() -> int:
 
 func _spawn_one(elite: bool) -> void:
 	var bed_pos := bed.global_position if bed else Vector3.ZERO
+	# v0.26: клиент далеко от базы хоста — часть мобов появляется вокруг него (раньше — только у кровати хоста)
+	var far: Array = []
+	for av in _remote_spawn_players():
+		if (av as Node3D).global_position.distance_to(bed_pos) > 60.0:
+			far.append(av)
+	if not far.is_empty() and randi() % (far.size() + 1) != 0:
+		var anchor: Vector3 = (far[randi() % far.size()] as Node3D).global_position
+		var a2 := randf() * TAU
+		var r2 := 18.0 + randf() * 14.0
+		var pos2 := anchor + Vector3(cos(a2) * r2, 0.0, sin(a2) * r2)
+		pos2.y = _ground_y(pos2) + 1.0
+		_spawn_at(pos2, elite)
+		return
 	var ang := randf() * TAU
 	var rad := 22.0 + randf() * 28.0
 	var pos := bed_pos + Vector3(cos(ang) * rad, 1.0, sin(ang) * rad)

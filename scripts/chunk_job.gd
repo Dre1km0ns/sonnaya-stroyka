@@ -897,6 +897,11 @@ func _build_underground(st: Dictionary, body: Array, coord: Vector2i, lake_cells
 			var n: Vector3i = a + dirs[fi]
 			if n.y >= 0 or n.y < BEDROCK_Y:
 				continue
+			# v0.26: грань рисует только чанк, которому принадлежит твёрдая клетка n. Раньше соседний чанк тоже
+			# рисовал её (воздух берётся из 3×3 чанков) и не пересобирался, когда n потом ломали — оставался
+			# «кусок текстуры» сломанного блока у границы чанков.
+			if floori(float(n.x) / float(chunk_size)) != coord.x or floori(float(n.z) / float(chunk_size)) != coord.y:
+				continue
 			if air.has(n) or not _ug_solid(n):
 				continue
 			if _extra_solid_kind(n) != "":
@@ -907,6 +912,29 @@ func _build_underground(st: Dictionary, body: Array, coord: Vector2i, lake_cells
 				shade *= 0.92
 			var lake_col := _lake_world_cells.has(Vector2i(n.x, n.z)) or lake_cells.has(Vector2i(n.x - coord.x * chunk_size, n.z - coord.y * chunk_size))
 			BlockTex.emit_box(st, Vector3(n) - origin, Vector3.ONE, Color(shade, shade, shade), 63 & ~(1 << opp), _ug_tiles(n, lake_col))
+	# 2б) v0.26: свои клетки на краю чанка, за которыми воздух соседнего чанка, которого нет в air
+	# (пещеры, озёра, гнёзда соседей) — раньше эти грани рисовал сосед.
+	var x0w := coord.x * chunk_size
+	var z0w := coord.y * chunk_size
+	var side_dirs := [[Vector3i(-1, 0, 0), 1], [Vector3i(1, 0, 0), 0], [Vector3i(0, 0, -1), 5], [Vector3i(0, 0, 1), 4]]
+	for sd in side_dirs:
+		var dv: Vector3i = sd[0]
+		var fi2: int = sd[1]   # индекс грани клетки n, смотрящей в сторону dv
+		for i in range(chunk_size):
+			var lx := 0 if dv.x < 0 else (chunk_size - 1 if dv.x > 0 else i)
+			var lz := 0 if dv.z < 0 else (chunk_size - 1 if dv.z > 0 else i)
+			for y in range(BEDROCK_Y + 1, 0):
+				var n2 := Vector3i(x0w + lx, y, z0w + lz)
+				var a2 := n2 + dv
+				if air.has(a2) or _ug_solid(a2):
+					continue
+				if not _ug_solid(n2) or air.has(n2) or _extra_solid_kind(n2) != "":
+					continue
+				var shade2 := 1.0 + (_hash01(n2.x * 7 + n2.y * 13, n2.z * 11 - n2.y) - 0.5) * 0.10
+				if n2.y < -8:
+					shade2 *= 0.92
+				var lake_col2 := _lake_world_cells.has(Vector2i(n2.x, n2.z)) or lake_cells.has(Vector2i(lx, lz))
+				BlockTex.emit_box(st, Vector3(n2) - origin, Vector3.ONE, Color(shade2, shade2, shade2), 63 & ~(1 << fi2), _ug_tiles(n2, lake_col2))
 	# 3) Коллизия толщи: колонна = набор сплошных участков [-31..-1]; одинаковые соседние колонны склеиваем.
 	for lz2 in range(chunk_size):
 		var xs := 0

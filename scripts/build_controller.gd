@@ -444,6 +444,11 @@ func _finish_mine(cell: Vector3i, kind: String) -> void:
 	var host := _wake_world()
 	# v0.6: решение о боссе брошено на прошлом блоке (и объявлено в чате) — спавним сейчас.
 	if GameState.on_block_mined_at(cell, kind) and host:
+		if NetSession.is_client():
+			# v0.26: босса создаёт хост (мир у него) — иначе Мать видел бы только клиент
+			NetSession.request_boss("mother", Vector3(cell))
+			GameState.chat("Мать блоков вырвалась на поверхность над твоей шахтой! Поднимайся — бой на открытой арене.", Color(1.0, 0.35, 0.35))
+			return
 		var boss_script: GDScript = load("res://scripts/block_mother.gd")
 		if boss_script.spawn_near(host, cell) != null:
 			GameState.chat("Мать блоков вырвалась на поверхность над твоей шахтой! Поднимайся — бой на открытой арене.", Color(1.0, 0.35, 0.35))
@@ -778,6 +783,7 @@ func _try_sword() -> void:
 		var dir := flat.normalized() if flat.length() > 0.05 else forward
 		if dir.dot(forward) < 0.15:
 			continue
+		if NetSession.is_host(): NetSession.mark_hit(n, 1)   # v0.26: награда — тому, кто добил
 		if n.has_method("receive_weapon_hit"):
 			# v0.12: боссы различают оружие; feedback по результату (без ложных попаданий и без shake).
 			var res: Dictionary = n.receive_weapon_hit(dmg, str(GameState.get_selected_item().get("id", "sword")))
@@ -944,6 +950,7 @@ func _tick_mining(delta: float) -> void:
 	var tool := str(GameState.get_selected_item().get("id", ""))
 	if collider.is_in_group("enemy") or collider.get_parent().is_in_group("enemy"):
 		var target = collider if collider.is_in_group("enemy") else collider.get_parent()
+		if NetSession.is_host(): NetSession.mark_hit(target, 1)   # v0.26
 		if target.has_method("receive_weapon_hit"):
 			var res: Dictionary = target.receive_weapon_hit(Gear.pick_damage(tool), tool if tool != "" else "hand")
 			_combat_feedback(res, target)

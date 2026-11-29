@@ -1,3 +1,70 @@
+# Передача работы — Сонная стройка v0.26 (выпущена 29.11.2026)
+
+Обновлено: 29.11.2026, МСК. Ветка `wip/v0.26` от тега `v0.25.1`. Изменения — CHANGELOG_V0.26.md. Разделы v0.25.1 и ниже в силе (запуск, сборка, правила владельца). «Всё про всё» для этой версии не пишется.
+
+Сделано от нашей 0.25.1: из версий друга (v0.26–v0.33 на Диске) перенесено только полезное и проверенное.
+
+## Как проверить v0.26
+- Парс: `/home/box/godot/godot --headless --path . --script res://tools/parse_check.gd` → `PARSE DONE bad=0`.
+- Смоук: `XDG_DATA_HOME=/tmp/xsmoke /home/box/godot/godot --headless --path . --script res://scripts/smoke_test.gd` → `SMOKE: OK` (на выходе движок может упасть `corrupted size vs. prev_size` / `double free` — это известный баг выхода, смоук при этом уже прошёл).
+- Сеть: два процесса, порт 24577, разные `XDG_DATA_HOME` (`/tmp/mph` и `/tmp/mpc`). Хост ждёт до 90 с.
+  `… -s res://tools/mp_smoke.gd -- --role=host` и `… --role=client`.
+  Кроме прежних шагов: медленный вход (хост висит 7 с, клиент не отваливается), чанки и активный моб у клиента далеко от хоста, награда убийце, босс клиента создаётся на хосте, удар босса по клиенту, модель аватара после смерти и возрождения.
+  С окном: `DISPLAY=:77 … --rendering-method gl_compatibility … -- --role=host --shot=/workspace/shots/v026/05_mp.png` (клиент пишет `05_mp_client.png`, хост после Анаконды — `05_mp_boss_client.png`).
+- Кадры боссов в игровом мире: `DISPLAY=:77 XDG_DATA_HOME=/tmp/xs026 /home/box/godot/godot --path . --rendering-method gl_compatibility -s res://tools/v026_screens.gd -- --out=/workspace/shots/v026` (01–04). Анаконду для кадра вынимают из земли и кладут сегменты сверху (иначе в SPAWN она под землёй).
+- Бот 40 мин: `XDG_DATA_HOME=/tmp/xb026 timeout 2700 /home/box/godot/godot --headless --path . --fixed-fps 60 -s res://tools/v020_bot.gd -- --minutes=40`. На боксе это около 7–15 стенных минут. Бот перезаписывает `benchmarks/v020_bot.json` — результат копировать в `benchmarks/v026_bot.json`, затем `git checkout benchmarks/v020_bot.json`.
+- Консоль DevSeed (сид 6767676767): `netproto`, `netchunks`, `bosstarget`, `killreward`, `avrevive`, `bosshurt` (русская справка).
+- Windows: `python3 tools/fetch_win_templates.py`, затем `godot --headless --path . --export-release "Windows Desktop" build/windows/SonnayaStroyka.exe`. Проверка: `XDG_DATA_HOME=/tmp/xwinexe godot --headless --main-pack build/windows/SonnayaStroyka.exe --script res://scripts/smoke_test.gd`.
+
+## Что в v0.26 (где код)
+- Чанки вокруг каждого игрока: `scripts/chunk_manager.gd` (`REMOTE_RADIUS = 3`, `_remote_centers`, `_chunk_wanted`, `remote_center_count`). Хост держит квадрат 7×7 чанков вокруг каждого клиента в Яви.
+- Мобы не засыпают рядом с клиентом: `scripts/entity_culler.gd` + `NetSession.remote_wake_positions()`.
+- Спавн ночных мобов, ящерок и гнезда Анаконды вокруг клиентов: `scripts/threat_director.gd` (`_remote_spawn_players`, `_spawn_players`, лимит +3 за клиента).
+- Награда убийце: `NetSession.mark_hit` / `reward_targets` / `send_kill_reward` / `_net_reward`; `game_state.reward_kill`, `receive_remote_kill_reward`, `last_reward_host`. Отметки удара: `build_controller.gd`, `arrow.gd`, `_net_hit`.
+- Босс с клиента на хосте: `NetSession.request_boss`, `_net_boss`, `_boss_reply` (возврат яйца). Вызов: `build_controller` (Мать), `boss_anaconda.summon_with_egg`. Бургер клиента: `_net_summon` ставит цель на аватар клиента.
+- Мать и Анаконда бьют всех в Яви: `scripts/combat_util.gd` (`players` без мёртвых и спящих, `all_wake_players`, `holds_light`, `on_floor`, `vel`, `hurt` / `hurt_any` / `push`), `block_mother.gd`, `boss_anaconda.gd`, `anaconda_worm.gd` (факел любого игрока). Босс уходит, только если в Яви никого живого не осталось.
+- Объявления и звуки босса у клиентов: `NetSession.boss_say`, `boss_sfx` (важные — `_net_sfx3d_r`), `sfx.play_path2d`. Бургер тоже через них.
+- Скорость и «на земле» аватара в `_p_state` — упреждение прыжка Матери и перескок волны.
+- Грань блока на стыке чанков: `scripts/chunk_job.gd` `_build_underground`.
+- Поза после смерти: `chunky_body.revive`, `net_avatar.gd`.
+- Полоски HP: `enemy_visuals.gd` (размер через QuadMesh), `net_proxy.gd` `attach_hp_bar` у обычных мобов. Прокси: защита от freed instance.
+- Протокол: `NetSession.PROTO = "0.26"` (один на всю линейку 0.26), `_req_world` отказывает при несовпадении. Таймаут ENet не укорачивали.
+- Прочее: `NetSession.teleport_local` (для тестов), `burger_summon.arrive` без падения, если цели нет. Стрела: `is_instance_valid(shooter)` перед `is CollisionObject3D` (в логе бота были ошибки после смерти стрелка — код тот же, что в v0.25.1, правка точечная).
+
+## Не переносилось (нарочно)
+- Короткий таймаут ENet 2,5–6 с — главная причина обрывов у друга.
+- Свой номер протокола на каждый патч.
+- PvP (в том числе включённый по умолчанию) — не дёшево и не просили как опцию в этом выпуске.
+- Сдвиг слоёв физики на 12 бит («Явь живёт, пока хост во Сне»). Это работа на потом: если делать, нужна одна система масок и покрытие всех запросов (лучи, области, слои игрока и мобов). В этом выпуске, пока хост во Сне, его Явь стоит, клиенты ждут.
+- Творческий режим в DevSeed по умолчанию, каталог, LightManager, яйца призыва.
+- Общий Сон и профили по нику — большие системы, завязаны на остальной код друга, без отдельных тестов не переносились.
+- Переработка ИИ мобов (память, стая, provoke) — слишком широкая и связанная с пропущенным.
+
+## Результаты тестов
+- parse_check: PARSE DONE bad=0.
+- smoke_test: SMOKE: OK (на выходе движок может упасть, см. выше).
+- mp_smoke host и client: OK, включая все шаги `v26_*` (медленный вход, дальние чанки, награда, босс клиента, удар по клиенту, возрождение модели).
+- Кадры: `/workspace/shots/v026/01_mother.png`, `02_mother_hit.png` (куб Матери, объявление, HP 100→84), `03_anaconda.png` (тело над землёй), `04_anaconda_hit.png` (голова в упор), `05_mp.png` (хост видит клиента), `05_mp_client.png` (вид клиента), `05_mp_boss_client.png` (хост: «Клиент призвал Анаконду», оба игрока, полоска босса).
+- Бот 40 мин: BOT OK, 41,8 игровой минуты, 0 провалов, 150544 кадра, p50 3,33 мс, p95 7,38 мс, p99 17,63 мс. Худший кадр 1,21 с на старте (как в v0.25.1). В игре максимум 113 мс (испытание дома 9×9). Спайка на переносе большой башни нет. После BOT OK движок упал на выходе (`malloc_consolidate`) — тест к этому моменту уже прошёл.
+
+## Известные недочёты v0.26
+1. Пока хост во Сне, Явь на паузе (клиенты в Яви ждут). Сдвиг слоёв не делали — см. выше, работа на потом.
+2. Сеть проверена двумя процессами на одной машине; на двух реальных ПК и на настоящей Windows в этой сборке ещё не гоняли. Exe проверяется смоуком через `--main-pack` в Linux.
+3. В логе клиента при прокси сегментов Анаконды бывают предупреждения `Target and up vectors are colinear` из `net_proxy.gd` (look_at). На тесты не влияет, можно позже поправить.
+4. Блоклинги и черви Анаконды по виду как в v0.25.1 (свои новые модели им не делали).
+5. Анаконда в бою стартует под землёй (состояние SPAWN/UNDER): без отдельной позы на кадре её почти не видно.
+6. На выходе Godot после смоука, mp_smoke и кадров иногда падает (`double free` / `corrupted size vs. prev_size`). Тесты к этому моменту уже пишут OK.
+
+## Архив на Диск (папка 1YW-aXo6q4BgBnnTx9frlZhIU1tosuMBJ)
+- «Сонная стройка v0.26.zip» — проект с `.godot`, без `.git`.
+- «Сонная стройка v0.26 Windows.zip».
+- HANDOFF v0.26.
+- Документ «Всё про всё» не делается.
+- Один заход удалить файлы v0.25.1 (zip `1fCahbn_8iPr7TTTRNksA6xFUBriOLsLI`, Windows `19kaa_gobGGyPECkP_Ukt2ATj7bL4NZRU`, HANDOFF `1biN1Y-ekWE6fRP0jfgt3gpRwuze5XjaSo-hYfL-7Zg4`). Если Диск откажет из‑за общего доступа — владелец удаляет вручную.
+- Файлы друга и видео владельца не трогать.
+
+---
+
 # Передача работы — Сонная стройка v0.25.1 (выпущена 24.11.2026)
 
 Обновлено: 24.11.2026, МСК. v0.25.1 слита в `main`, тег `v0.25.1`. Изменения — CHANGELOG_V0.25.1.md. Раздел v0.25 ниже в силе.

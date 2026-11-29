@@ -72,6 +72,7 @@ func _build() -> void:
 			var pr := preset if preset != "" else "seam"
 			_model = Chunky.make(pr)
 			add_child(_model)
+			_Vis.attach_hp_bar(self, 2.0)   # v0.26: у клиента тоже видно HP обычных мобов
 
 
 func update_from(m: Array) -> void:
@@ -81,6 +82,10 @@ func update_from(m: Array) -> void:
 	title = str(m[7])
 	_hc_off = (m[8] as Vector3) - (m[2] as Vector3)
 	hit_radius = float(m[9])
+	var hb := get_node_or_null("HPBar") as Node3D
+	if hb:
+		hb.position.y = maxf(1.0, _hc_off.y * 2.0 + 0.3)
+		_Vis.update_hp_bar(self, hp, max_hp)
 	if m.size() > 12:
 		var atk := int(m[11])
 		var mdl: Node3D = _anton if (kind == "boss_burger" and _anton and _anton.visible) else _model

@@ -192,6 +192,8 @@ static func attach_hp_bar(parent: Node3D, height: float) -> void:
 	bmat.albedo_color = Color(0.08, 0.08, 0.09, 0.82)
 	bmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.render_priority = 0
+	bmat.billboard_keep_scale = true   # v0.26: уменьшенные полосы действительно меньше
 	bg.material_override = bmat
 	# v0.21: вблизи полоска не раздувается на пол-экрана — ближе 3 м её не видно (у боссов есть верхняя полоса).
 	bg.visibility_range_begin = 3.0
@@ -205,9 +207,14 @@ static func attach_hp_bar(parent: Node3D, height: float) -> void:
 	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fmat.albedo_color = Color(0.86, 0.18, 0.16)
 	fmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	# v0.26: заливка поверх фона; размер через меш — billboard игнорирует scale узла.
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.render_priority = 1
+	fmat.billboard_keep_scale = true
+	fmat.no_depth_test = false
 	fill.material_override = fmat
 	fill.visibility_range_begin = 3.0
-	fill.position = Vector3(0, 0, 0.012)
+	q2.center_offset = Vector3(0, 0, 0.012)
 	root.add_child(fill)
 	parent.add_child(root)
 	update_hp_bar(parent, 50, 50)
@@ -218,8 +225,14 @@ static func update_hp_bar(parent: Node3D, hp: int, max_hp: int) -> void:
 	if fill == null:
 		return
 	var r: float = clampf(float(hp) / float(maxi(max_hp, 1)), 0.0, 1.0)
-	fill.scale = Vector3(maxi(r, 0.001), 1.0, 1.0)
-	fill.position.x = (r - 1.0) * 0.5
+	var qm := fill.mesh as QuadMesh
+	if qm:
+		qm.size = Vector2(maxf(r, 0.001), 0.09)
+		qm.center_offset = Vector3((r - 1.0) * 0.5, 0.0, 0.012)
+	fill.visible = r > 0.0
+	var fm := fill.material_override as StandardMaterial3D
+	if fm:   # цвет по остатку: зелёный → жёлтый → красный
+		fm.albedo_color = Color(0.86, 0.18, 0.16).lerp(Color(0.3, 0.85, 0.25), clampf((r - 0.25) / 0.6, 0.0, 1.0))
 	var root: Node3D = parent.get_node_or_null("HPBar") as Node3D
 	if root:
 		# v0.21: у боссов своя полоса сверху экрана — над головой не дублируем (раньше 2.3 м красного прямоугольника).

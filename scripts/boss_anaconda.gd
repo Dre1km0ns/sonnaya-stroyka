@@ -8,6 +8,7 @@ extends Node3D
 const BlockTex := preload("res://scripts/block_tex.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const _Vis := preload("res://scripts/enemy_visuals.gd")
+const CU := preload("res://scripts/combat_util.gd")   # v0.26: бить любого игрока, в том числе клиента
 
 enum S { SPAWN, UNDER, TELEGRAPH, BURST, REST, STUNNED, DIVE, CAVEIN, COIL, CONSTRICT, TRANSITION, LEAVING, DEAD }
 const STATE_NAMES := ["SPAWN", "UNDER", "TELEGRAPH", "BURST", "REST", "STUNNED", "DIVE", "CAVEIN", "COIL", "CONSTRICT", "TRANSITION", "LEAVING", "DEAD"]
@@ -159,10 +160,12 @@ func _ready() -> void:
 	GameState.set_boss_alive(true)
 	if GameState.has_signal("world_changed"):
 		GameState.world_changed.connect(_on_world)
+	if GameState.has_signal("player_died") and not GameState.player_died.is_connected(_on_player_died):
+		GameState.player_died.connect(_on_player_died)
 	_on_world(GameState.is_dream())
 	_enter(S.SPAWN)
 	roar()
-	if str(nest_id) != "summon": GameState.chat("Из гнезда поднимается анаконда!", Color(1.0, 0.5, 0.3), true)
+	if str(nest_id) != "summon": NetSession.boss_say("Из гнезда поднимается анаконда!", Color(1.0, 0.5, 0.3))
 
 
 func _on_world(is_dream: bool) -> void:
@@ -286,11 +289,13 @@ func light_zones() -> Array:
 	var out: Array = []
 	for t in _torches:
 		out.append({"pos": t, "r": TORCH_RADIUS, "held": false})
-	var p := _player()
-	if p and (GameState.selected_is("torch") or GameState.selected_is("lantern")) and not GameState.is_dream():
-		# v0.11: Фонарь глубин светит в 1.6 раза дальше факела.
-		var held_r := HELD_TORCH_RADIUS * (1.6 if GameState.selected_is("lantern") else 1.0)
-		out.append({"pos": p.global_position + Vector3(0, 1.2, 0), "r": held_r, "held": true})
+	# v0.26: факел в руке у каждого игрока в Яви (свой — из инвентаря, чужой — из его состояния).
+	for p in (CU.all_wake_players(get_tree()) if is_inside_tree() else []):
+		var it: String = CU.holds_light(p)
+		if it == "":
+			continue
+		var held_r := HELD_TORCH_RADIUS * (1.6 if it == "lantern" else 1.0)
+		out.append({"pos": (p as Node3D).global_position + Vector3(0, 1.2, 0), "r": held_r, "held": true})
 	return out
 
 
@@ -349,8 +354,14 @@ func phase_speed() -> float:
 	return pow(1.15, float(phase - 1))
 
 
-func _player() -> CharacterBody3D:
-	return get_tree().get_first_node_in_group("player") as CharacterBody3D if is_inside_tree() else null
+func _player() -> Node3D:
+	## v0.26: ближайший живой игрок в Яви (в сети — и клиенты).
+	return CU.nearest_player(get_tree(), hit_center() if has_method("hit_center") else global_position) if is_inside_tree() else null
+
+
+func _on_player_died() -> void:
+	if CU.players(get_tree()).is_empty():
+		leave("Анаконда вернулась в гнездо.")
 
 
 func _chunks() -> Node:
@@ -507,7 +518,7 @@ func break_torch_forced(c: Vector3i) -> bool:
 	return true
 
 
-func _tick_under(delta: float, player: CharacterBody3D) -> void:
+func _tick_under(delta: float, player: Node3D) -> void:
 	var pf := _floor_at(player.global_position)
 	_target = Vector3(player.global_position.x, pf, player.global_position.z)
 	if update_torch_aggro():
@@ -518,7 +529,7 @@ func _tick_under(delta: float, player: CharacterBody3D) -> void:
 	_rumble_cd -= delta
 	if _rumble_cd <= 0.0:
 		_rumble_cd = 1.6
-		Sfx.play3d(_head, Sfx.ANACONDA_RUMBLE, -4.0, 40.0)
+		NetSession.boss_sfx(_head, Sfx.ANACONDA_RUMBLE, -4.0, 40.0)
 		_dust_puff(Vector3(_head.global_position.x, _floor_at(_head.global_position) + 0.1, _head.global_position.z))
 	var flat := Vector2(_head.global_position.x - under_t.x, _head.global_position.z - under_t.z).length()
 	if flat < 1.2 or _t > 6.0:
@@ -528,7 +539,7 @@ func _tick_under(delta: float, player: CharacterBody3D) -> void:
 		_make_crack(_emerge)
 
 
-func _start_burst(player: CharacterBody3D) -> void:
+func _start_burst(player: Node3D) -> void:
 	_enter(S.BURST)
 	attack_log["burst"] += 1
 	_free_crack()
@@ -541,11 +552,15 @@ func _start_burst(player: CharacterBody3D) -> void:
 			torches_broken_aggro += n
 			GameState.chat("Анаконда разгрызла факелы: %d." % n, Color(1, 0.7, 0.3))
 		aggro_cell = Vector3i(0, -9999, 0)
-	var to := player.global_position - _emerge
-	if Vector2(to.x, to.z).length() <= BURST_RADIUS and to.y > -1.0 and to.y < 2.5:
-		if GameState.damage_player(preload("res://scripts/enemy_navigation.gd").combat_damage(self,BURST_DAMAGE), "Анаконда: укус из-под земли") > 0:
-			attack_log["burst_hit"] += 1
-			player.velocity += Vector3(to.x, 0, to.z).normalized() * 7.0 + Vector3(0, 4.0, 0)
+	for plv in CU.players(get_tree()):
+		var pl := plv as Node3D
+		var to := pl.global_position - _emerge
+		if Vector2(to.x, to.z).length() <= BURST_RADIUS and to.y > -1.0 and to.y < 2.5:
+			if CU.hurt(pl, preload("res://scripts/enemy_navigation.gd").combat_damage(self,BURST_DAMAGE), "Анаконда: укус из-под земли", global_position) > 0:
+				attack_log["burst_hit"] += 1
+				var knock := Vector3(to.x, 0, to.z)
+				if knock.length() > 0.05:
+					CU.push(pl, knock.normalized() * 7.0 + Vector3(0, 4.0, 0))
 
 
 func _after_burst() -> void:
@@ -578,7 +593,7 @@ func _start_dive() -> void:
 	_dives += 1
 
 
-func _after_dive(player: CharacterBody3D) -> void:
+func _after_dive(player: Node3D) -> void:
 	if phase >= 3 and _dives % COIL_EVERY == 0:
 		_start_coil(player)
 		return
@@ -591,17 +606,17 @@ func _after_dive(player: CharacterBody3D) -> void:
 	_go_under()
 
 
-func _contact(player: CharacterBody3D) -> void:
+func _contact(player: Node3D) -> void:
 	if _contact_cd > 0.0:
 		return
 	if player.global_position.distance_to(_head.global_position) < HEAD_SIZE * 0.5 + 0.6:
 		_contact_cd = CONTACT_CD
-		GameState.damage_player(preload("res://scripts/enemy_navigation.gd").combat_damage(self,CONTACT_DAMAGE), "Анаконда: касание")
+		CU.hurt(player, preload("res://scripts/enemy_navigation.gd").combat_damage(self,CONTACT_DAMAGE), "Анаконда: касание", global_position)
 
 
 # ---------------------------------------------------------------- фаза 2: обвал + землеройки
 
-func _start_cavein(player: CharacterBody3D) -> void:
+func _start_cavein(player: Node3D) -> void:
 	_enter(S.CAVEIN)
 	attack_log["cavein"] += 1
 	roar(true)
@@ -623,7 +638,7 @@ func _start_cavein(player: CharacterBody3D) -> void:
 	_spawn_minions(MINION_SPAWN)
 
 
-func _tick_rocks(delta: float, player: CharacterBody3D) -> void:
+func _tick_rocks(delta: float, player: Node3D) -> void:
 	var keep: Array = []
 	for r in _rocks:
 		r["t"] = float(r["t"]) - delta
@@ -637,10 +652,12 @@ func _tick_rocks(delta: float, player: CharacterBody3D) -> void:
 		var at: Vector3 = r["at"]
 		_free_node(r["shadow"])
 		_dust_puff(at + Vector3(0, 0.3, 0))
-		var d := player.global_position - at
-		if Vector2(d.x, d.z).length() <= ROCK_RADIUS + 0.35 and d.y > -0.6 and d.y < 2.0:
-			if GameState.damage_player(preload("res://scripts/enemy_navigation.gd").combat_damage(self,ROCK_DAMAGE), "Анаконда: обвал") > 0:
-				attack_log["rock_hit"] += 1
+		for plv in CU.players(get_tree()):
+			var pl := plv as Node3D
+			var d := pl.global_position - at
+			if Vector2(d.x, d.z).length() <= ROCK_RADIUS + 0.35 and d.y > -0.6 and d.y < 2.0:
+				if CU.hurt(pl, preload("res://scripts/enemy_navigation.gd").combat_damage(self,ROCK_DAMAGE), "Анаконда: обвал", global_position) > 0:
+					attack_log["rock_hit"] += 1
 	_rocks = keep
 
 
@@ -672,7 +689,7 @@ func _spawn_minions(count: int) -> int:
 
 # ---------------------------------------------------------------- фаза 3: кольцо
 
-func _start_coil(player: CharacterBody3D) -> void:
+func _start_coil(player: Node3D) -> void:
 	_enter(S.COIL)
 	attack_log["coil"] += 1
 	roar(true)
@@ -692,15 +709,21 @@ func _tick_coil_body(delta: float) -> void:
 	_move_head(_coil_point(_coil_ang), delta, 30.0)
 
 
-func _tick_coil(delta: float, player: CharacterBody3D) -> void:
+func _tick_coil(delta: float, player: Node3D) -> void:
 	_coil_ang += TAU / COIL_TIME * delta
 	_move_head(_coil_point(_coil_ang), delta, 30.0)
 	# Тело кольца — стена: касание сегмента бьёт (контрплей — не стоять у тела).
 	if _coil_hit_cd <= 0.0:
-		for s in _segs:
-			if s.global_position.distance_to(player.global_position + Vector3(0, 0.6, 0)) < 0.9:
+		var hit := false
+		for plv in CU.players(get_tree()):
+			var pl := plv as Node3D
+			for s in _segs:
+				if s.global_position.distance_to(pl.global_position + Vector3(0, 0.6, 0)) < 0.9:
+					CU.hurt(pl, preload("res://scripts/enemy_navigation.gd").combat_damage(self,COIL_CONTACT), "Анаконда: чешуя кольца", global_position)
+					hit = true
+					break
+			if hit:
 				_coil_hit_cd = 1.0
-				GameState.damage_player(preload("res://scripts/enemy_navigation.gd").combat_damage(self,COIL_CONTACT), "Анаконда: чешуя кольца")
 				break
 	# Свет внутри кольца — кольцо рвётся (v0.22: без стана — она просто ложится).
 	for z in light_zones():
@@ -716,12 +739,14 @@ func _tick_coil(delta: float, player: CharacterBody3D) -> void:
 		_enter(S.CONSTRICT)
 
 
-func _resolve_constrict(player: CharacterBody3D) -> void:
-	var d := player.global_position - _coil_center
-	var inside := Vector2(d.x, d.z).length() < CONSTRICT_INNER and d.y < 1.6
-	if inside and not is_point_lit(player.global_position + Vector3(0, 1.0, 0)):
-		if GameState.damage_player(preload("res://scripts/enemy_navigation.gd").combat_damage(self,CONSTRICT_DAMAGE), "Анаконда: удушение") > 0:
-			attack_log["constrict_hit"] += 1
+func _resolve_constrict(player: Node3D) -> void:
+	for plv in CU.players(get_tree()):
+		var pl := plv as Node3D
+		var d := pl.global_position - _coil_center
+		var inside := Vector2(d.x, d.z).length() < CONSTRICT_INNER and d.y < 1.6
+		if inside and not is_point_lit(pl.global_position + Vector3(0, 1.0, 0)):
+			if CU.hurt(pl, preload("res://scripts/enemy_navigation.gd").combat_damage(self,CONSTRICT_DAMAGE), "Анаконда: удушение", global_position) > 0:
+				attack_log["constrict_hit"] += 1
 	_emerge = _head.global_position
 	_emerge.y = _floor_at(_emerge)
 	_enter(S.REST)
@@ -746,28 +771,28 @@ func _start_transition() -> void:
 	attack_log["transition"] += 1
 	_enter(S.TRANSITION)
 	roar(true)
-	Sfx.play3d(_head, Sfx.ANACONDA_RUMBLE, 0.0, 60.0)
-	GameState.chat("Анаконда в ярости!", Color(1.0, 0.5, 0.3), true)
+	NetSession.boss_sfx(_head, Sfx.ANACONDA_RUMBLE, 0.0, 60.0)
+	NetSession.boss_say("Анаконда в ярости!", Color(1.0, 0.5, 0.3))
 
 
 func roar(loud: bool = true) -> void:
-	Sfx.play3d(_head if _head else self, Sfx.ANACONDA_ROAR, 3.0 if loud else -1.0, 90.0, _rng.randf_range(0.85, 1.0) if loud else 1.25)
+	NetSession.boss_sfx(_head if _head else self, Sfx.ANACONDA_ROAR, 3.0 if loud else -1.0, 90.0, _rng.randf_range(0.85, 1.0) if loud else 1.25, loud)
 
 
 func _die() -> void:
 	_enter(S.DEAD)
 	_cleanup_fx()
 	roar(false)
-	GameState.reward_kill(true, "Анаконда")
+	GameState.reward_kill(true, "Анаконда", self)   # v0.26: self — чтобы награда ушла всем, кто бил
 	GameState.drop_boss_token("anaconda", hit_center())  # v0.25: Гриль-тарелка 35 %
 	if GameState.has_method("on_anaconda_killed"): GameState.on_anaconda_killed()
-	if not GameState.dev_mode:
+	if not GameState.dev_mode and GameState.last_reward_host:
 		GameState.add_item_count("reagent3", REWARD_R3)
 		GameState.add_item_count("reagent2", REWARD_R2)
 		GameState.add_item_count("dust", maxi(0, REWARD_DUST - GameState.DUST_PER_ANACONDA_KILL))
-	var scales := randi_range(14,22) # v0.11: гарантированно хватает на Меч3 + часть брони
+	var scales := randi_range(14,22) if GameState.last_reward_host else 0 # v0.11: гарантированно хватает на Меч3 + часть брони
 	set_meta("last_scale_drop",scales)
-	GameState.add_mined_block("anaconda_scale",scales)
+	if scales > 0: GameState.add_mined_block("anaconda_scale",scales)
 	GameState.chat("Анаконда повержена! Награда: %d осыпи, %d реагент3, %d реагент2, %d чешуи." % [REWARD_DUST, REWARD_R3, REWARD_R2,scales], Color(0.6, 1.0, 0.6))
 	for m in get_tree().get_nodes_in_group("anaconda_minion"):
 		if is_instance_valid(m) and m.has_method("crumble"):
@@ -785,7 +810,7 @@ func leave(msg: String = "") -> void:
 	_enter(S.LEAVING)
 	_cleanup_fx()
 	if msg != "":
-		GameState.chat(msg, Color(1.0, 0.75, 0.5), true)
+		NetSession.boss_say(msg, Color(1.0, 0.75, 0.5))
 	for m in get_tree().get_nodes_in_group("anaconda_minion"):
 		if is_instance_valid(m) and m.has_method("crumble"):
 			m.crumble()
@@ -976,7 +1001,10 @@ static func summon_with_egg(host: Node3D, player: Node3D, chunks: Node) -> Node:
 		p.y = player.global_position.y
 	if not GameState.consume_item("anaconda_egg", 1):
 		return null
-	GameState.chat("Анаконда идёт на зов!", Color(1.0, 0.45, 0.3), true)
+	NetSession.boss_say("Анаконда идёт на зов!", Color(1.0, 0.45, 0.3))
+	if NetSession.is_client():
+		NetSession.request_boss("anaconda", p, "summon")   # v0.26: босс живёт у хоста — его видят все
+		return host
 	return spawn_at(host, p, "summon")
 
 

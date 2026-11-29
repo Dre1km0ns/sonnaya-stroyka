@@ -161,8 +161,7 @@ func _ready() -> void:
 	if not GameState.player_died.is_connected(_on_player_died):
 		GameState.player_died.connect(_on_player_died)
 	_on_world(GameState.is_dream())
-	Sfx.play3d(self, STING, 4.0, 120.0)
-	GameState.chat("Бургер Смерти спускается с неба!", Color(1.0, 0.4, 0.3), true)
+	NetSession.boss_say("Бургер Смерти спускается с неба!", Color(1.0, 0.4, 0.3), STING)
 	GameState.burger_state_changed.emit("spawn")
 	_enter(S.SPAWN)
 
@@ -581,7 +580,7 @@ func _phase1(delta: float) -> void:
 			_update_laser_aim(false)
 			if _t >= LASER_TELE:
 				_enter(S.LASER_FIRE)
-				Sfx.play3d(self, "res://assets/audio/sfx_laser.ogg", 2.0, 90.0)
+				NetSession.boss_sfx(self, "res://assets/audio/sfx_laser.ogg", 2.0, 90.0)
 				_laser_damage()
 				_update_laser_aim(true)
 		S.LASER_FIRE:
@@ -642,7 +641,7 @@ func _choose1() -> void:
 	if _alive_clowns() < 2 and _cd.clowns <= 0.0 and _alive_clowns() < cap:
 		_enter(S.SPAWN_CLOWNS)
 		_cd.clowns = CLOWN_CD * (0.75 if GameState.is_expert() else 1.0)
-		Sfx.play3d(self, STING, 2.0, 90.0)   # pt129u: короткий звук на спавн клоунов
+		NetSession.boss_sfx(self, STING, 2.0, 90.0, 1.0, true)   # pt129u: короткий звук на спавн клоунов
 		_used("clowns")
 	elif flat < 4.0 and _cd.slam <= 0.0:
 		_start_slam(p)
@@ -676,7 +675,7 @@ func _start_slam(p: Vector3) -> void:
 func _slam_impact() -> void:
 	GameState.shake(0.8)
 	_shadow.visible = false
-	Sfx.play3d(self, "res://assets/audio/sfx_slam.ogg", 4.0, 90.0)
+	NetSession.boss_sfx(self, "res://assets/audio/sfx_slam.ogg", 4.0, 90.0)
 	BreakFx.puff(get_parent(), _slam_point + Vector3(0, 0.3, 0), Color(0.7, 0.6, 0.45), 26)
 	for pl in CU.players(get_tree()):
 		var d := Vector2((pl as Node3D).global_position.x - _slam_point.x, (pl as Node3D).global_position.z - _slam_point.z).length()
@@ -708,7 +707,7 @@ func _tick_waves(delta: float) -> void:
 				continue
 			var c: Vector3 = w.center
 			var d := Vector2((pl as Node3D).global_position.x - c.x, (pl as Node3D).global_position.z - c.z).length()
-			var on_ground: bool = (pl as CharacterBody3D).is_on_floor() if pl is CharacterBody3D else true
+			var on_ground: bool = CU.on_floor(pl)   # v0.26: у клиента — из его состояния
 			if absf(d - float(w.r)) < 0.6 and on_ground and absf((pl as Node3D).global_position.y - c.y) < 1.6:
 				w.hit[pl.get_instance_id()] = true
 				CU.hurt(pl, WAVE_DMG, "Бургер Смерти: ударная волна", c)
@@ -724,7 +723,7 @@ func _start_laser(p: Vector3) -> void:
 	for i in [-1, 0, 1]:
 		_aim_dirs.append(base.normalized().rotated(Vector3.UP, deg_to_rad(LASER_FAN * float(i))))
 	_enter(S.LASER_AIM)
-	Sfx.play3d(self, "res://assets/audio/sfx_laser_charge.ogg", 0.0, 80.0)
+	NetSession.boss_sfx(self, "res://assets/audio/sfx_laser_charge.ogg", 0.0, 80.0)
 	_used("laser")
 
 
@@ -792,7 +791,7 @@ func _start_rain(n: int) -> void:
 		sh.global_position = pos + Vector3(0, 0.06, 0)
 		var delay := (RAIN_TELE if phase == 1 else 0.4) + float(i) * 0.12
 		_rain.append({"pos": pos, "t": -delay, "shadow": sh, "node": null, "done": false})
-	Sfx.play3d(self, "res://assets/audio/sfx_rain_whistle.ogg", 0.0, 80.0)
+	NetSession.boss_sfx(self, "res://assets/audio/sfx_rain_whistle.ogg", 0.0, 80.0)
 	_used("rain" if phase == 1 else "rain2")
 
 
@@ -891,13 +890,13 @@ func _start_transition1() -> void:
 	_clear_fx()
 	_enter(S.TRANSITION1)
 	_used("transition1")
-	GameState.chat("Тарелка трескается!", Color(1.0, 0.5, 0.3), true)
+	NetSession.boss_say("Тарелка трескается!", Color(1.0, 0.5, 0.3))
 
 
 func _drop_anton() -> void:
 	phase = 2
 	GameState.burger_state_changed.emit("phase2")
-	Sfx.play3d(self, STING, 4.0, 120.0)   # pt129u: короткий звук — Антон выпадает из бургера
+	NetSession.boss_say("", Color.WHITE, STING)   # v0.26: звук выпадения Антона — у всех
 	BreakFx.puff(get_parent(), global_position, Color(0.85, 0.55, 0.25), 40)
 	_saucer.visible = false
 	for wp in _weak:
@@ -916,7 +915,7 @@ func _drop_anton() -> void:
 	collision_mask = 1
 	_vuln_t = 2.0
 	_enter(S.ANTON_IDLE)
-	GameState.chat("Из бургера выпал Антон t2x2 в костюме клоуна!", Color(1.0, 0.6, 0.3), true)
+	NetSession.boss_say("Из бургера выпал Антон t2x2 в костюме клоуна!", Color(1.0, 0.6, 0.3))
 
 
 func _start_transition2() -> void:
@@ -998,7 +997,7 @@ func _phase2(delta: float) -> void:
 				var heal := int(EAT_HEAL * (1.33 if GameState.is_expert() else 1.0) * float(max_hp) / float(MAX_HP))
 				var cap := int(round(max_hp * (P2_FRAC if phase == 2 else P3_FRAC)))
 				hp = mini(cap, hp + heal)
-				Sfx.play3d(self, "res://assets/audio/sfx_eat.ogg", 2.0, 60.0)
+				NetSession.boss_sfx(self, "res://assets/audio/sfx_eat.ogg", 2.0, 60.0)
 				_eat_clown.call("eaten")
 				_used("eat")
 				_enter(S.ANTON_IDLE)
@@ -1020,7 +1019,7 @@ func _phase2(delta: float) -> void:
 			if _t > 2.5:
 				phase = 3
 				GameState.burger_state_changed.emit("rage")
-				GameState.chat("Антон t2x2 в ярости!", Color(1.0, 0.35, 0.3), true)
+				NetSession.boss_say("Антон t2x2 в ярости!", Color(1.0, 0.35, 0.3))
 				_vuln_t = 1.5
 				_enter(S.ANTON_IDLE)
 		S.SHARDS:
@@ -1060,13 +1059,13 @@ func _choose2(dist: float) -> void:
 	if clowns >= 3 and _cd.call <= 0.0:
 		_cd.call = CALL_CD * _cdm()
 		_enter(S.CALL)
-		Sfx.play3d(self, "res://assets/audio/sfx_clown_honk.ogg", 2.0, 80.0)
+		NetSession.boss_sfx(self, "res://assets/audio/sfx_clown_honk.ogg", 2.0, 80.0)
 		_used("call")
 		return
 	if dist < FIST_RANGE + 0.6 and _cd.fist <= 0.0:
 		_cd.fist = FIST_CD * _cdm()
 		_enter(S.FIST_WIND)
-		Sfx.play3d(self, STING, 3.0, 90.0)   # pt129u: короткий звук — кулак-комбо Антона
+		NetSession.boss_sfx(self, STING, 3.0, 90.0, 1.0, true)   # pt129u: короткий звук — кулак-комбо Антона
 		_used("fist")
 		return
 	if phase == 3 and _cd.rain2 <= 0.0:
@@ -1080,7 +1079,7 @@ func _choose2(dist: float) -> void:
 	if clowns < 2 and _cd.call <= 0.0:
 		_cd.call = CALL_CD * _cdm()
 		_enter(S.CALL)
-		Sfx.play3d(self, "res://assets/audio/sfx_clown_honk.ogg", 2.0, 80.0)
+		NetSession.boss_sfx(self, "res://assets/audio/sfx_clown_honk.ogg", 2.0, 80.0)
 		_used("call")
 
 
@@ -1128,7 +1127,7 @@ func _start_jump() -> void:
 
 func _land_jump() -> void:
 	GameState.shake(0.6)
-	Sfx.play3d(self, "res://assets/audio/sfx_slam.ogg", 2.0, 80.0)
+	NetSession.boss_sfx(self, "res://assets/audio/sfx_slam.ogg", 2.0, 80.0)
 	var at := global_position
 	for pl in CU.players(get_tree()):
 		var d := (pl as Node3D).global_position.distance_to(at)
@@ -1148,7 +1147,7 @@ func _start_shards() -> void:
 	_spawn_clowns(SHARDS, true)
 	shards_left = SHARDS
 	_used("shards")
-	GameState.chat("Антон рассыпался на клоунов! Добей всех за 12 секунд.", Color(1.0, 0.8, 0.3), true)
+	NetSession.boss_say("Антон рассыпался на клоунов! Добей всех за 12 секунд.", Color(1.0, 0.8, 0.3))
 
 
 func _recompose_from_shards() -> void:
@@ -1161,7 +1160,7 @@ func _recompose_from_shards() -> void:
 	_anton.visible = true
 	collision_layer = 16
 	_enter(S.ANTON_IDLE)
-	GameState.chat("Клоуны пересобрались — Антон t2x2 снова в бою!", Color(1.0, 0.5, 0.3), true)
+	NetSession.boss_say("Клоуны пересобрались — Антон t2x2 снова в бою!", Color(1.0, 0.5, 0.3))
 
 
 func shard_time_left() -> float:
@@ -1191,7 +1190,7 @@ func _die() -> void:
 	_rain.clear()
 	for c in get_tree().get_nodes_in_group("burger_clown"):
 		if is_instance_valid(c): c.queue_free()
-	GameState.reward_kill(true, "Бургер Смерти")
+	GameState.reward_kill(true, "Бургер Смерти", self)   # v0.26
 	var drops := roll_drops(_rng)
 	_spawn_drops(drops)
 	GameState.set_boss_alive(false)
@@ -1226,7 +1225,7 @@ func leave(msg: String = "") -> void:
 	_anton.visible = false
 	_enter(S.LEAVING)
 	if msg != "":
-		GameState.chat(msg, Color(1.0, 0.75, 0.5), true)
+		NetSession.boss_say(msg, Color(1.0, 0.75, 0.5))
 
 
 func _finish_leave() -> void:

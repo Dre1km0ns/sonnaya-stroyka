@@ -291,6 +291,15 @@ func play_state(st: String, restart: bool = false) -> String:
 	return st
 
 
+func revive() -> void:
+	## v0.26: снять позу смерти (сетевой игрок возродился) — раньше dead оставался true и модель сжималась до 0,001.
+	dead = false; state = "idle"; _pt = 0.0; _hold = 0.0
+	if _root:
+		_root.rotation = Vector3.ZERO
+		_root.position = Vector3.ZERO
+		_root.scale = Vector3.ONE * (height() / H0)
+
+
 func release(st: String) -> void:
 	## Закончить длительную позу (прыжок/натяжение/присед).
 	if state == st:
