@@ -11,6 +11,7 @@ signal lan_found(list: Array)
 
 const PORT := 24567
 const DISC_PORT := 24568
+const PROTO := "0.26"   # одна версия протокола на весь 0.26 — разные сборки не смешиваются
 const MAX_PLAYERS := 4
 const SYNC_SEC := 0.25
 const POS_SEC := 1.0 / 15.0
@@ -120,7 +121,7 @@ func _fail(reason: String) -> void:
 
 
 func _on_connected() -> void:
-	_req_world.rpc_id(1, player_name)
+	_req_world.rpc_id(1, player_name, PROTO)
 
 
 func _on_server_lost() -> void:
@@ -162,10 +163,13 @@ func _roster_data() -> Dictionary:
 
 
 @rpc("any_peer", "reliable")
-func _req_world(nm: String) -> void:
+func _req_world(nm: String, ver: String = "") -> void:
 	if not is_host():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if ver != PROTO:
+		_refuse.rpc_id(id, "Версии игры не совпадают: у хоста v%s, у тебя %s. Поставьте одинаковую версию." % [PROTO, ("v" + ver) if ver != "" else "старая (до v0.26)"])
+		return
 	if peers.size() >= MAX_PLAYERS - 1:
 		_refuse.rpc_id(id, "Сервер полон: уже %d игрока." % MAX_PLAYERS)
 		return
@@ -407,11 +411,20 @@ func _sync_world() -> void:
 
 # ------------------------------------------------------------------ игроки
 @rpc("any_peer", "unreliable_ordered")
-func _p_state(pos: Vector3, yaw: float, item: String, dream: bool, hp: int, armor: Array = [], act: String = "", act_n: int = 0) -> void:
+func _p_state(pos: Vector3, yaw: float, item: String, dream: bool, hp: int, armor: Array = [], act: String = "", act_n: int = 0, on_floor: bool = true) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	var av := _avatar(id)
 	if av == null:
 		return
+	# v0.26: скорость и «на земле» аватара — упреждение прыжка Матери и честная ударная волна
+	var now := Time.get_ticks_msec() / 1000.0
+	if av.has_meta("target") and av.has_meta("t_upd"):
+		var dt := now - float(av.get_meta("t_upd"))
+		if dt > 0.02 and dt < 0.5:
+			var v := (pos - (av.get_meta("target") as Vector3)) / dt
+			av.set("velocity", (av.get("velocity") as Vector3).lerp(v, 0.6) if v.length() < 40.0 else Vector3.ZERO)
+	av.set_meta("t_upd", now)
+	av.set_meta("on_floor", on_floor)
 	av.set_meta("target", pos)
 	av.set_meta("yaw", yaw)
 	av.set_meta("hp", hp)
@@ -421,6 +434,8 @@ func _p_state(pos: Vector3, yaw: float, item: String, dream: bool, hp: int, armo
 	av.set_meta("armor", armor)
 	av.set_meta("act", act)
 	av.set_meta("act_n", act_n)
+	av.set_meta("dream", dream)   # v0.26: игрок во Сне — не цель мобов и не центр прогрузки
+	if not dream: av.set_meta("wake_pos", pos)
 
 
 func _avatar(id: int) -> Node3D:
@@ -509,8 +524,9 @@ func _mobs(list: Array) -> void:
 	for m in list:
 		var id := int(m[0])
 		alive[id] = true
-		var pr: Node3D = proxies.get(id)
-		if pr == null or not is_instance_valid(pr):
+		var pr_v: Variant = proxies.get(id)   # v0.26: прокси мог быть удалён вместе со сценой — без ошибки «freed instance»
+		var pr: Node3D = pr_v as Node3D if pr_v != null and is_instance_valid(pr_v) else null
+		if pr == null:
 			pr = load("res://scripts/net_proxy.gd").new()
 			pr.remote_id = id
 			pr.kind = str(m[1])
@@ -539,6 +555,7 @@ func _net_hit(remote_id: int, dmg: int, weapon: String) -> void:
 	var n := instance_from_id(remote_id)
 	if n == null or not is_instance_valid(n) or not (n is Node) or not ((n as Node).is_in_group("enemy") or (n as Node).is_in_group("boss")):
 		return
+	mark_hit(n as Node, multiplayer.get_remote_sender_id())   # v0.26: кто ударил — тому и награда
 	if n.has_method("receive_weapon_hit"):
 		n.receive_weapon_hit(dmg, weapon)
 	elif weapon == "arrow" and n.has_method("take_arrow"):
@@ -555,7 +572,10 @@ func _net_summon() -> void:
 	var host_node := get_tree().current_scene
 	var bs: GDScript = load("res://scripts/burger_summon.gd")
 	if bs.can_summon(get_tree()) == "":
-		bs.start(host_node, bs.DELAY)
+		var summon: Node = bs.start(host_node, bs.DELAY)
+		var av: Node = avatar_of(multiplayer.get_remote_sender_id())
+		if summon and av and "target_player" in summon:
+			summon.target_player = av   # v0.26: бургер летит к призвавшему клиенту
 
 
 func request_summon() -> void:
@@ -698,7 +718,8 @@ func _process(delta: float) -> void:
 		if p:
 			var arm: Array = []
 			for a in GameState.armor: arm.append(str(a.get("id", "")) if a is Dictionary else "")
-			_p_state.rpc(p.global_position, p.rotation.y, str(GameState.get_selected_item().get("id", "")), GameState.is_dream(), GameState.player_hp, arm, last_action, action_n)
+			_p_state.rpc(p.global_position, p.rotation.y, str(GameState.get_selected_item().get("id", "")), GameState.is_dream(), GameState.player_hp, arm, last_action, action_n,
+				(p as CharacterBody3D).is_on_floor() if p is CharacterBody3D else true)
 	if is_host():
 		_mob_t -= delta
 		if _mob_t <= 0.0:
@@ -715,3 +736,168 @@ func _reset_shadows_light() -> void:
 	_sync_t -= 0.0
 	if Engine.get_process_frames() % 30 == 0:
 		_reset_shadows()
+
+
+# ------------------------------------------------------------------ v0.26: помощники сети, награды, боссы с клиента, объявления
+
+func avatar_of(id: int) -> Node3D:
+	return avatars[id] if avatars.has(id) and is_instance_valid(avatars[id]) else null
+
+
+func player_name_of(id: int) -> String:
+	if id == 1:
+		return player_name
+	return str(peers.get(id, {}).get("name", "Игрок"))
+
+
+func remote_wake_positions() -> Array:
+	## Позиции других игроков, которые сейчас в Яви (для прогрузки чанков и мобов на хосте).
+	var out: Array = []
+	for id in avatars:
+		var av: Node3D = avatar_of(int(id))
+		if av == null or not is_instance_valid(av) or bool(av.get_meta("dream", false)) or not av.has_meta("target"):
+			continue
+		out.append(av.get_meta("target"))
+	return out
+
+
+static func mark_hit(n: Node, peer: int) -> void:
+	if n == null or not is_instance_valid(n):
+		return
+	var tgt: Node = n
+	# удар по сегменту/слабой точке — помечаем самого босса
+	while tgt != null and not (tgt.is_in_group("enemy") or tgt.is_in_group("boss")) and tgt.get_parent() != null:
+		tgt = tgt.get_parent()
+	if tgt == null:
+		tgt = n
+	tgt.set_meta("last_hit_peer", peer)
+	var hp: Dictionary = tgt.get_meta("hit_peers", {})
+	hp[peer] = true
+	tgt.set_meta("hit_peers", hp)
+
+
+func reward_targets(mob: Node, is_boss: bool) -> Dictionary:
+	## {"host": bool — награда хосту, "remote": [peer id] — кому переслать}.
+	var last := int(mob.get_meta("last_hit_peer", 1))
+	if not is_boss:
+		if last > 1 and peers.has(last):
+			return {"host": false, "remote": [last]}
+		return {"host": true, "remote": []}
+	var remote: Array = []
+	for pid in (mob.get_meta("hit_peers", {}) as Dictionary):
+		if int(pid) > 1 and peers.has(int(pid)):
+			remote.append(int(pid))
+	var hp: Dictionary = mob.get_meta("hit_peers", {})
+	# босса бьют вместе: награда каждому, кто бил; хосту — если бил он (или никто из клиентов не бил)
+	return {"host": hp.has(1) or remote.is_empty(), "remote": remote}
+
+
+func send_kill_reward(peer: int, is_boss: bool, who: String) -> void:
+	_net_reward.rpc_id(peer, is_boss, who)
+
+
+@rpc("authority", "reliable")
+func _net_reward(is_boss: bool, who: String) -> void:
+	stats["rewards_recv"] = int(stats.get("rewards_recv", 0)) + 1
+	GameState.receive_remote_kill_reward(is_boss, who)
+
+
+func request_boss(kind: String, pos: Vector3, extra: String = "") -> void:
+	_net_boss.rpc_id(1, kind, pos, extra)
+
+
+@rpc("any_peer", "reliable")
+func _net_boss(kind: String, pos: Vector3, extra: String) -> void:
+	if not is_host():
+		return
+	var who := player_name_of(multiplayer.get_remote_sender_id())
+	var bc := get_tree().get_first_node_in_group("build_controller")
+	var host_node: Node3D = bc._wake_world() if bc and bc.has_method("_wake_world") else null
+	if host_node == null:
+		return
+	var boss: Node = null
+	match kind:
+		"mother":
+			boss = load("res://scripts/block_mother.gd").spawn_near(host_node, Vector3i(floori(pos.x), floori(pos.y), floori(pos.z)))
+			if boss:
+				boss_say("Мать блоков вырвалась на поверхность у шахты игрока %s!" % who, Color(1.0, 0.35, 0.35))
+		"anaconda":
+			if get_tree().get_nodes_in_group("anaconda").is_empty() and not bool(GameState.get("boss_alive")):
+				boss = load("res://scripts/boss_anaconda.gd").spawn_at(host_node, pos, extra if extra != "" else "summon")
+				if boss:
+					boss_say("%s призвал Анаконду!" % who, Color(1.0, 0.45, 0.3))
+		"burger":
+			var bs: GDScript = load("res://scripts/burger_summon.gd")
+			if bs.can_summon(get_tree()) == "":
+				boss = bs.start(get_tree().current_scene, bs.DELAY)
+				var av: Node = avatar_of(multiplayer.get_remote_sender_id())
+				if boss and av and "target_player" in boss:
+					boss.target_player = av
+	_boss_reply.rpc_id(multiplayer.get_remote_sender_id(), kind, boss != null)
+
+
+@rpc("authority", "reliable")
+func _boss_reply(kind: String, ok: bool) -> void:
+	if not ok and kind == "anaconda":
+		GameState.add_item_count("anaconda_egg", 1)   # яйцо возвращается
+	if not ok:
+		GameState.chat("Хост не смог вызвать босса (%s): уже идёт бой с другим боссом." % kind, Color(1.0, 0.7, 0.5), true)
+
+
+func boss_say(text: String, color: Color, sound: String = "") -> void:
+	## Фраза босса (текст + звук) — у хоста и у всех клиентов. Раньше только у хоста.
+	if text != "":
+		GameState.chat(text, color, true)
+	if sound != "" and not GameState.is_dream():
+		preload("res://scripts/sfx.gd").play_path2d(sound, get_tree().root, 2.0)
+	if is_host() and active():
+		_net_boss_say.rpc(text, color, sound)
+
+
+@rpc("authority", "reliable")
+func _net_boss_say(text: String, color: Color, sound: String) -> void:
+	if is_host():
+		return
+	if text != "":
+		GameState.chat(text, color, true)
+	if sound != "" and not GameState.is_dream():
+		preload("res://scripts/sfx.gd").play_path2d(sound, get_tree().root, 2.0)
+
+
+func boss_sfx(host: Node3D, path: String, vol: float = 0.0, max_dist: float = 70.0, pitch: float = 1.0, important: bool = false) -> void:
+	## 3D-звук босса/моба — у хоста и у клиентов (раньше слышал только хост).
+	var S := preload("res://scripts/sfx.gd")
+	S.play3d(host, path, vol, max_dist, pitch)
+	if is_host() and active() and host != null and host.is_inside_tree():
+		if important:
+			_net_sfx3d_r.rpc(path, host.global_position, vol, max_dist, pitch)
+		else:
+			_net_sfx3d.rpc(path, host.global_position, vol, max_dist, pitch)
+
+
+@rpc("authority", "reliable")
+func _net_sfx3d_r(path: String, pos: Vector3, vol: float, max_dist: float, pitch: float) -> void:
+	_net_sfx3d(path, pos, vol, max_dist, pitch)
+
+
+@rpc("authority", "unreliable")
+func _net_sfx3d(path: String, pos: Vector3, vol: float, max_dist: float, pitch: float) -> void:
+	if is_host():
+		return
+	if GameState.is_dream() or get_tree() == null:
+		return
+	var n := Node3D.new()
+	get_tree().root.add_child(n)
+	n.global_position = pos
+	preload("res://scripts/sfx.gd").play3d(n, path, vol, max_dist, pitch)
+	get_tree().create_timer(6.0).timeout.connect(n.queue_free)
+
+
+func teleport_local(dest: Vector3) -> void:
+	## v0.26: перенести своего игрока (консоль / сетевой тест).
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null:
+		return
+	p.global_position = dest
+	if "velocity" in p:
+		p.velocity = Vector3.ZERO

@@ -68,7 +68,8 @@ func _process(delta: float) -> void:
 
 func arrive() -> Node:
 	var tree := get_tree()
-	var p := CombatUtil.nearest_player(tree, Vector3.ZERO) if target_player == null else target_player
+	var p := CombatUtil.nearest_player(tree, Vector3.ZERO) if target_player == null or not is_instance_valid(target_player) else target_player
+	if p == null: p = tree.get_first_node_in_group("player")   # если целей нет — летит к своему игроку
 	var host: Node3D = null
 	var bc := tree.get_first_node_in_group("build_controller")
 	if bc and bc.has_method("_wake_world"):

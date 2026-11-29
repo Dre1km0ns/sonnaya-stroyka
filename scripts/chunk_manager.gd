@@ -337,18 +337,48 @@ func _priority(c: Vector2i) -> float:
 	return offset.length_squared()-offset.dot(forward)*0.35
 
 
+## v0.26: на хосте Явь грузится и вокруг клиентов (радиус REMOTE_RADIUS чанков) — там живут мобы, дроп и боссы.
+const REMOTE_RADIUS := 3
+var _remote_centers: Array[Vector2i] = []
+
+
+func _collect_remote_centers() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if is_dream_layer or panorama_mode or not NetSession.is_host():
+		return out
+	for pos in NetSession.remote_wake_positions():
+		var rc := world_to_chunk(pos)
+		if not rc in out: out.append(rc)
+	return out
+
+
+func _chunk_wanted(c: Vector2i, slack: int) -> bool:
+	if maxi(absi(c.x - _center.x), absi(c.y - _center.y)) <= unload_radius + slack:
+		return true
+	var rr := mini(load_radius, REMOTE_RADIUS) + 1 + slack
+	for rc in _remote_centers:
+		if maxi(absi(c.x - rc.x), absi(c.y - rc.y)) <= rr:
+			return true
+	return false
+
+
+func remote_center_count() -> int:
+	return _remote_centers.size()
+
+
 func _update_chunks(force: bool) -> void:
 	if _player == null:
 		return
 	var center := world_to_chunk(_player.global_position)
-	if center == _center and not force:
+	var remote := _collect_remote_centers()
+	if center == _center and remote == _remote_centers and not force:
 		return
 	_center = center
+	_remote_centers = remote
 	var to_unload: Array[Vector2i] = []
 	for key in _loaded.keys():
 		var c: Vector2i = key
-		var dist := maxi(absi(c.x - center.x), absi(c.y - center.y))
-		if dist > unload_radius:
+		if not _chunk_wanted(c, 0):
 			to_unload.append(c)
 	for c2 in to_unload:
 		_unload_chunk(c2)
@@ -363,6 +393,13 @@ func _update_chunks(force: bool) -> void:
 			var c3 := Vector2i(center.x + dx, center.y + dz)
 			if not _loaded.has(c3):
 				_pending.append(c3)
+	var rr := mini(load_radius, REMOTE_RADIUS)
+	for rc in _remote_centers:
+		for dx2 in range(-rr, rr + 1):
+			for dz2 in range(-rr, rr + 1):
+				var c4 := Vector2i(rc.x + dx2, rc.y + dz2)
+				if not _loaded.has(c4) and not c4 in _pending:
+					_pending.append(c4)
 	for c in _rebuild_requests:
 		if _loaded.has(c) and not c in _pending: _pending.append(c)
 	_pending.sort_custom(func(a: Vector2i,b: Vector2i)->bool:return _priority(a)<_priority(b))
@@ -2254,7 +2291,7 @@ func _poll_jobs(max_insert: int) -> void:
 			stale_jobs_discarded+=1
 			if not c in _pending: _pending.append(c)
 			continue
-		if maxi(abs(c.x-_center.x),abs(c.y-_center.y))<=unload_radius and (not _loaded.has(c) or _rebuild_requests.has(c)):
+		if _chunk_wanted(c, 0) and (not _loaded.has(c) or _rebuild_requests.has(c)):
 			_insert_chunk_data(data);inserted+=1
 		if inserted>=max_insert or Time.get_ticks_usec()-started>=_insert_budget_usec: break
 

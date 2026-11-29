@@ -10,6 +10,7 @@ const _Vis := preload("res://scripts/enemy_visuals.gd")
 const _Nav := preload("res://scripts/enemy_navigation.gd")
 const BlockTex := preload("res://scripts/block_tex.gd")
 const Sfx := preload("res://scripts/sfx.gd")
+const CU := preload("res://scripts/combat_util.gd")   # v0.26: бить любого игрока, в том числе клиента
 ## v0.7 пассивка: +5 HP за каждый блок, который она сама сломала в бою (прыжком). Сама блоки не ищет.
 const HEAL_PER_BLOCK := 5
 var healed_from_blocks: int = 0
@@ -168,6 +169,8 @@ func _ready() -> void:
 		GameState.set_boss_alive(true)
 	if GameState.has_signal("world_changed"):
 		GameState.world_changed.connect(_on_world)
+	if GameState.has_signal("player_died") and not GameState.player_died.is_connected(_on_player_died):
+		GameState.player_died.connect(_on_player_died)
 	_on_world(GameState.is_dream())
 	GameState.apply_enemy_scaling(self,MAX_HP,true)
 	_Vis.update_hp_bar(self, hp, max_hp)
@@ -178,7 +181,7 @@ func _ready() -> void:
 		model.scale *= 0.2
 		var tw := create_tween()
 		tw.tween_property(model, "scale", model.scale * 5.0, SPAWN_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	GameState.chat("Мать блоков собирается из камня!", Color(1.0, 0.45, 0.4), true)
+	NetSession.boss_say("Мать блоков собирается из камня!", Color(1.0, 0.45, 0.4))
 	roar(true)
 
 
@@ -249,7 +252,7 @@ func heal_from_blocks(blocks: int) -> int:
 
 
 func roar(loud: bool = true) -> void:
-	Sfx.play3d(self, Sfx.MOTHER_ROAR if loud else Sfx.MOTHER_GROWL, 2.0 if loud else -2.0, 80.0, _rng.randf_range(0.92, 1.05))
+	NetSession.boss_sfx(self, Sfx.MOTHER_ROAR if loud else Sfx.MOTHER_GROWL, 2.0 if loud else -2.0, 80.0, _rng.randf_range(0.92, 1.05), loud)
 
 
 func _flash() -> void:
@@ -283,8 +286,15 @@ func phase_speed() -> float:
 	return pow(PHASE_SPEEDUP, float(phase - 1))
 
 
-func _player() -> CharacterBody3D:
-	return get_tree().get_first_node_in_group("player") as CharacterBody3D
+func _player() -> Node3D:
+	## v0.26: ближайший живой игрок в Яви (в сети — и клиенты), а не только хост.
+	return CU.nearest_player(get_tree(), global_position) if is_inside_tree() else null
+
+
+func _on_player_died() -> void:
+	# Уходит, только если в Яви не осталось живых игроков (как у Бургера).
+	if CU.players(get_tree()).is_empty():
+		leave("Мать блоков ушла под землю.")
 
 
 func _physics_process(delta: float) -> void:
@@ -392,7 +402,7 @@ func _face(flat: Vector3, delta: float) -> void:
 		_Nav.face_dir(self, flat, delta, 6.0)
 
 
-func _decide(player: CharacterBody3D, flat: Vector3) -> void:
+func _decide(player: Node3D, flat: Vector3) -> void:
 	## Приоритеты мувмент-ИИ (док, раздел 6):
 	## 1) отложенный переход фазы; 2) пересборка рядом с игроком, если далеко/высоко/застряла;
 	## 3) фаза 3: кирпичный дождь по КД; 4) иначе — прыжок-слэм.
@@ -453,15 +463,16 @@ func _unsquash(time: float = 0.15) -> void:
 
 # ---------------------------------------------------------------- прыжок-слэм
 
-func predicted_landing(player: CharacterBody3D) -> Vector3:
+func predicted_landing(player: Node3D) -> Vector3:
 	var target := player.global_position
 	if phase >= 3:
-		var lead := Vector3(player.velocity.x, 0, player.velocity.z) * 0.3
+		var v := CU.vel(player)
+		var lead := Vector3(v.x, 0, v.z) * 0.3
 		target += lead.limit_length(2.5)
 	return target
 
 
-func _jump(player: CharacterBody3D) -> void:
+func _jump(player: Node3D) -> void:
 	_target = predicted_landing(player)
 	var vy: float = JUMP_Y[phase - 1]
 	var t_air := 2.0 * vy / _gravity
@@ -506,7 +517,7 @@ func _update_shadow() -> void:
 		inner.scale = Vector3(k, 1, k)
 
 
-func _land(player: CharacterBody3D) -> void:
+func _land(player: Node3D) -> void:
 	velocity = Vector3.ZERO
 	_free_node(_shadow)
 	_shadow = null
@@ -521,11 +532,10 @@ func _land(player: CharacterBody3D) -> void:
 		if is_instance_valid(self):
 			_unsquash(0.25))
 	_debris(global_position + Vector3(0, 0.3, 0), 8, 5.0)
-	var to_p := player.global_position - global_position
+	if _hurt_near(global_position, SLAM_RADIUS, -1.0, 2.2, SLAM_DAMAGE, "слэм", 11.0) > 0:
+		attack_log["slam_hit"] += 1
+	var to_p := (player.global_position if player else global_position) - global_position
 	var flat := Vector3(to_p.x, 0, to_p.z)
-	if flat.length() <= SLAM_RADIUS and to_p.y < 2.2 and to_p.y > -1.0:
-		if _hurt(player, SLAM_DAMAGE, "слэм", 11.0) > 0:
-			attack_log["slam_hit"] += 1
 	if phase >= 2:
 		_spawn_wave()
 	# Прогресс сближения (для «застряла» → пересборка).
@@ -570,7 +580,7 @@ func _spawn_wave() -> void:
 	_waves.append({"node": ring, "r": WAVE_START, "center": center, "hit": false})
 
 
-func _tick_waves(delta: float, player: CharacterBody3D) -> void:
+func _tick_waves(delta: float, player: Node3D) -> void:
 	var i := 0
 	while i < _waves.size():
 		var w: Dictionary = _waves[i]
@@ -582,14 +592,20 @@ func _tick_waves(delta: float, player: CharacterBody3D) -> void:
 			var mat := node.material_override as StandardMaterial3D
 			if mat:
 				mat.albedo_color.a = 0.75 * clampf((WAVE_END - r) / 3.0, 0.0, 1.0)
-		if player and not bool(w["hit"]):
-			var c: Vector3 = w["center"]
-			var d := Vector2(player.global_position.x - c.x, player.global_position.z - c.z).length()
-			var above := player.global_position.y - c.y
+		var c: Vector3 = w["center"]
+		var hit_ids: Dictionary = w.get("hit_ids", {})
+		for plv in CU.players(get_tree()):
+			var pl := plv as Node3D
+			var pid := pl.get_instance_id()
+			if hit_ids.has(pid):
+				continue
+			var d := Vector2(pl.global_position.x - c.x, pl.global_position.z - c.z).length()
+			var above := pl.global_position.y - c.y
 			# Волна бьёт только стоящих на земле: перепрыгни кольцо (прыжок 1.5 м > 0.55 м).
-			if absf(d - r) < 0.45 and above < WAVE_HEIGHT and player.is_on_floor():
-				w["hit"] = true
-				if _hurt(player, WAVE_DAMAGE, "ударная волна", 6.0) > 0:
+			if absf(d - r) < 0.45 and above < WAVE_HEIGHT and CU.on_floor(pl):
+				hit_ids[pid] = true
+				w["hit_ids"] = hit_ids
+				if _hurt(pl, WAVE_DAMAGE, "ударная волна", 6.0) > 0:
 					attack_log["wave_hit"] += 1
 		if r >= WAVE_END:
 			_free_node(node)
@@ -615,7 +631,7 @@ func _start_scatter() -> void:
 	collision_layer = 0
 
 
-func _show_marker(player: CharacterBody3D) -> void:
+func _show_marker(player: Node3D) -> void:
 	_marker_pos = player.global_position
 	for cm in get_tree().get_nodes_in_group("chunk_manager"):
 		if cm.has_method("absorb_trees_near") and not bool(cm.get("is_dream_layer")):
@@ -648,7 +664,7 @@ func _show_marker(player: CharacterBody3D) -> void:
 		tw.tween_callback(cube.queue_free)
 
 
-func _reassemble(player: CharacterBody3D) -> void:
+func _reassemble(player: Node3D) -> void:
 	_free_node(_marker)
 	_marker = null
 	global_position = _marker_pos + Vector3(0, 0.1, 0)
@@ -661,10 +677,8 @@ func _reassemble(player: CharacterBody3D) -> void:
 	if bar:
 		bar.visible = true
 	_debris(global_position + Vector3(0, 0.5, 0), 10, 4.0)
-	var d := Vector2(player.global_position.x - _marker_pos.x, player.global_position.z - _marker_pos.z).length()
-	if d <= REASSEMBLE_RADIUS and absf(player.global_position.y - _marker_pos.y) < 2.5:
-		if _hurt(player, REASSEMBLE_DAMAGE, "пересборка", 10.0) > 0:
-			attack_log["reassemble_hit"] += 1
+	if _hurt_near(_marker_pos, REASSEMBLE_RADIUS, -2.5, 2.5, REASSEMBLE_DAMAGE, "пересборка", 10.0) > 0:
+		attack_log["reassemble_hit"] += 1
 	_stagger_len = REASSEMBLE_STAGGER
 	_set_crack_glow(true)
 	_enter(S.STAGGER)
@@ -673,7 +687,7 @@ func _reassemble(player: CharacterBody3D) -> void:
 
 # ---------------------------------------------------------------- кирпичный дождь (фаза 3)
 
-func _start_rain(player: CharacterBody3D) -> void:
+func _start_rain(player: Node3D) -> void:
 	attack_log["brick_rain"] += 1
 	var center := player.global_position
 	for i in range(RAIN_BRICKS):
@@ -702,7 +716,7 @@ func _spawn_brick(p: Vector3) -> void:
 	_bricks.append({"node": brick, "shadow": shadow, "pos": p, "t": 0.0, "done": false})
 
 
-func _tick_bricks(delta: float, player: CharacterBody3D) -> void:
+func _tick_bricks(delta: float, _player: Node3D) -> void:
 	var i := 0
 	while i < _bricks.size():
 		var b: Dictionary = _bricks[i]
@@ -722,12 +736,8 @@ func _tick_bricks(delta: float, player: CharacterBody3D) -> void:
 			if t >= BRICK_SHADOW:
 				b["done"] = true
 				_free_node(b["shadow"])
-				if player:
-					var d := Vector2(player.global_position.x - p.x, player.global_position.z - p.z).length()
-					var dy := player.global_position.y - p.y
-					if d <= BRICK_RADIUS + 0.35 and dy < 2.0 and dy > -0.5:
-						if _hurt(player, BRICK_DAMAGE, "кирпич", 3.0) > 0:
-							attack_log["brick_hit"] += 1
+				if _hurt_near(p, BRICK_RADIUS + 0.35, -0.5, 2.0, BRICK_DAMAGE, "кирпич", 3.0) > 0:
+					attack_log["brick_hit"] += 1
 		elif t > BRICK_SHADOW + 1.6:
 			_free_node(node)
 			_bricks.remove_at(i)
@@ -799,7 +809,7 @@ func _start_transition() -> void:
 			_unsquash(0.3)
 			roar(true)
 			_roar_push())
-	GameState.chat("Мать блоков в ярости!", Color(1.0, 0.5, 0.35), true)
+	NetSession.boss_say("Мать блоков в ярости!", Color(1.0, 0.5, 0.35))
 
 
 func _roar_push() -> void:
@@ -812,17 +822,38 @@ func _roar_push() -> void:
 	d.y = 0.0
 	if d.length() < ROAR_PUSH_RADIUS:
 		var dir := d.normalized() if d.length() > 0.05 else Vector3(1, 0, 0)
-		player.velocity += dir * 9.0 + Vector3(0, 3.5, 0)
+		CU.push(player, dir * 9.0 + Vector3(0, 3.5, 0))
+	# остальных игроков в радиусе тоже отталкивает
+	for pl in CU.players(get_tree()):
+		if pl == player:
+			continue
+		var d2 := (pl as Node3D).global_position - global_position
+		d2.y = 0.0
+		if d2.length() < ROAR_PUSH_RADIUS:
+			var dir2 := d2.normalized() if d2.length() > 0.05 else Vector3(1, 0, 0)
+			CU.push(pl, dir2 * 9.0 + Vector3(0, 3.5, 0))
 
 
-func _hurt(player: CharacterBody3D, amount: int, source: String, knock: float) -> int:
-	var dealt: int = GameState.damage_player(_Nav.combat_damage(self,amount), "Мать блоков: " + source)
+func _hurt_near(center: Vector3, radius: float, y_lo: float, y_hi: float, amount: int, source: String, knock: float) -> int:
+	var n := 0
+	for plv in CU.players(get_tree()):
+		var pl := plv as Node3D
+		var d := Vector2(pl.global_position.x - center.x, pl.global_position.z - center.z).length()
+		var dy := pl.global_position.y - center.y
+		if d <= radius and dy < y_hi and dy > y_lo:
+			if _hurt(pl, amount, source, knock) > 0:
+				n += 1
+	return n
+
+
+func _hurt(player: Node3D, amount: int, source: String, knock: float) -> int:
+	var dealt: int = CU.hurt(player, _Nav.combat_damage(self,amount), "Мать блоков: " + source, global_position)
 	if dealt > 0:
 		var push := player.global_position - global_position
 		push.y = 0.0
 		if push.length() < 0.05:
 			push = Vector3(1, 0, 0)
-		player.velocity += push.normalized() * knock + Vector3(0, 2.0, 0)
+		CU.push(player, push.normalized() * knock + Vector3(0, 2.0, 0))
 	return dealt
 
 
@@ -832,9 +863,9 @@ func _die() -> void:
 	roar(false)
 	if GameState.has_method("on_mother_killed"):
 		GameState.on_mother_killed()
-	GameState.reward_kill(true, "Мать блоков")
+	GameState.reward_kill(true, "Мать блоков", self)   # v0.26: награда всем, кто бил
 	GameState.drop_boss_token("mother", global_position)  # v0.25: Ядро бургера 35 %
-	if not GameState.dev_mode:
+	if not GameState.dev_mode and GameState.last_reward_host:
 		GameState.add_item_count("reagent3", REWARD_R3)
 		GameState.add_item_count("reagent2", REWARD_R2)
 	GameState.chat("Мать блоков рассыпалась. Награда: %d осыпи," % GameState.DUST_PER_BOSS_KILL + " %d реагент3, %d реагент2. Сутки она не вернётся." % [REWARD_R3, REWARD_R2], Color(0.6, 1.0, 0.6))
@@ -861,7 +892,7 @@ func leave(msg: String = "") -> void:
 	_enter(S.LEAVING)
 	_cleanup_fx()
 	if msg != "":
-		GameState.chat(msg, Color(1.0, 0.75, 0.5), true)
+		NetSession.boss_say(msg, Color(1.0, 0.75, 0.5))
 	for m in get_tree().get_nodes_in_group("blockling"):
 		if is_instance_valid(m) and m.has_method("crumble"):
 			m.crumble()

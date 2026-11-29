@@ -2543,7 +2543,21 @@ func kill_fatigue_mult() -> float:
 	return maxf(KILL_FATIGUE_MIN, 1.0 - KILL_FATIGUE_STEP * float(recent))
 
 
+var last_reward_host := true   # v0.26: false, если награду за этого моба забрал клиент
+
+
 func reward_kill(is_boss: bool = false, who: String = "", drop_from: Node3D = null) -> int:
+	# v0.26: в сети награда — тому, кто убил. Хост пересылает её клиенту-убийце (обычный моб) или всем,
+	# кто бил босса; сам хост получает награду, только если добил он (или бил босса).
+	var net := get_node_or_null("/root/NetSession")
+	last_reward_host = true
+	if net and net.is_host() and drop_from != null and is_instance_valid(drop_from):
+		var share: Dictionary = net.reward_targets(drop_from, is_boss)
+		for pid in share.get("remote", []):
+			net.send_kill_reward(int(pid), is_boss, who)
+		if not bool(share.get("host", true)):
+			last_reward_host = false
+			return 0
 	var amount := 0
 	var note := ""
 	if is_boss:
@@ -4917,3 +4931,16 @@ func _v024_on_hurt(dealt: int) -> void:
 	c.position = p.global_position + Vector3(1.0, 0.3, 0.0)
 	p.get_parent().add_child(c)
 	stat_add("friendly_clowns")
+
+
+func receive_remote_kill_reward(is_boss: bool, who: String) -> int:
+	## v0.26: клиент убил моба хоста — награда считается и кладётся здесь, у убийцы (своя усталость фарма).
+	var n := reward_kill(is_boss, who, null)
+	if is_boss and not dev_mode:
+		# доля трофеев босса тому, кто его бил (хост свою часть получает у себя)
+		add_item_count("reagent3", 3)
+		add_item_count("reagent2", 2)
+		if who.begins_with("Анаконда"):
+			add_mined_block("anaconda_scale", randi_range(14, 22))
+		chat("Награда за %s: реагенты%s." % [who, " и чешуя" if who.begins_with("Анаконда") else ""], Color(0.6, 1.0, 0.6), true)
+	return n

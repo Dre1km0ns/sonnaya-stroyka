@@ -11,6 +11,7 @@ var display_name := "Игрок"
 var model_name := "character-b"
 var idx := 1
 var dead := false
+var velocity := Vector3.ZERO   # v0.26: оценка скорости по пакетам (упреждение у боссов)
 var actions_seen := 0
 var _model: Node3D
 var _label: Label3D
@@ -78,3 +79,5 @@ func _process(delta: float) -> void:
 	_act = act
 	if dead:
 		_model.call("play_state", "death")
+	elif bool(_model.get("dead")):
+		_model.call("revive")   # v0.26: после смерти вернуть модель (иначе оставался только ник)

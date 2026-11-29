@@ -73,7 +73,7 @@ func _physics_process(delta: float) -> void:
 	if _check_targets(from, to):
 		return
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
-	if shooter is CollisionObject3D:
+	if is_instance_valid(shooter) and shooter is CollisionObject3D:
 		q.exclude = [(shooter as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q) if get_world_3d() else {}
 	if not hit.is_empty():
@@ -108,6 +108,7 @@ func _check_targets(from: Vector3, to: Vector3) -> bool:
 			continue
 		var r := float(wp.get("radius")) if "radius" in wp else 0.6
 		if _seg_dist((wp as Node3D).global_position, from, to) <= r + 0.1:
+			if NetSession.is_host(): NetSession.mark_hit(wp, 1)   # v0.26
 			if wp.has_method("hit_by_arrow"):
 				wp.hit_by_arrow(damage, self)
 			_hit(wp)
@@ -120,6 +121,7 @@ func _check_targets(from: Vector3, to: Vector3) -> bool:
 		var c: Vector3 = n.hit_center() if n.has_method("hit_center") else (n as Node3D).global_position + Vector3(0, 0.8, 0)
 		var r := (float(n.get("hit_radius")) if "hit_radius" in n else 0.0) + HIT_PAD
 		if _seg_dist(c, from, to) <= r:
+			if NetSession.is_host(): NetSession.mark_hit(n, 1)   # v0.26
 			if n.has_method("take_arrow"):
 				n.take_arrow(damage, self)
 			elif n.has_method("take_damage"):

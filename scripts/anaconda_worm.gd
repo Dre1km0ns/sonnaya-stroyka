@@ -98,8 +98,12 @@ func _physics_process(delta: float) -> void:
 			if Vector3(float(cell.x) + 0.5, float(cell.y) + 0.6, float(cell.z) + 0.5).distance_to(pos) <= TORCH_RADIUS:
 				lit = true
 				break
-	if not lit and GameState.selected_is("torch") and player.global_position.distance_to(pos) <= 2.5:
-		lit = true
+	if not lit:   # v0.26: факел в руке у любого игрока рядом (раньше — инвентарь хоста)
+		var CU := preload("res://scripts/combat_util.gd")
+		for pl in CU.all_wake_players(get_tree()):
+			if CU.holds_light(pl) != "" and (pl as Node3D).global_position.distance_to(pos) <= 2.5:
+				lit = true
+				break
 	_lit = _lit + delta if lit else 0.0
 	if _lit >= LIGHT_KILL:
 		crumble()

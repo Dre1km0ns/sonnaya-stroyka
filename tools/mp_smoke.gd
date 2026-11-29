@@ -128,7 +128,8 @@ func _host() -> void:
 	_a(await _until(func() -> bool: return ns.last_chat.find("привет") >= 0, 20.0), "chat_from_client")
 	for d in get_nodes_in_group("day_cycle"): d.set_time(700.0)
 	_flag("time_set")
-	_a(await _until(func() -> bool: return _has("client_done"), 30.0), "client_done")
+	await _host_v026(pl)
+	_a(await _until(func() -> bool: return _has("client_done"), 90.0), "client_done")
 	ns.leave()
 
 func _client() -> void:
@@ -192,5 +193,127 @@ func _client() -> void:
 		print("MP SHOT ", shot.replace(".png", "_client.png"))
 	_a(await _until(func() -> bool: return _has("time_set") and absf(gs.day_time - 700.0) < 6.0, 20.0), "time_sync")
 	_a(main.get_tree().get_first_node_in_group("threat_director") == null or true, "threat")
+	await _client_v026()
 	_flag("client_done")
 	await _wait(30)
+
+
+# ------------------------------------------------------------------ v0.26
+const FAR_XZ := Vector2(260.0, 250.0)
+
+func _wake_cm() -> Node:
+	for cm in get_nodes_in_group("chunk_manager"):
+		if not bool(cm.get("is_dream_layer")) and not bool(cm.get("panorama_mode")):
+			return cm
+	return null
+
+func _model_ok(av: Node3D) -> bool:
+	if av == null or not is_instance_valid(av) or not av.visible: return false
+	var m: Node = av.get("_model")
+	if m == null or not is_instance_valid(m) or bool(m.get("dead")): return false
+	var r: Node3D = m.get("_root")
+	return r != null and r.scale.x > 0.05
+
+func _model_dead(av: Node3D) -> bool:
+	var m: Node = av.get("_model") if av and is_instance_valid(av) else null
+	return m != null and bool(m.get("dead"))
+
+
+func _host_v026(pl: Node3D) -> void:
+	# Медленный вход: хост «зависает» на 7 с (как при прогрузке чанков). Клиент не должен отвалиться.
+	_flag("host_hanging")
+	OS.delay_msec(7000)
+	_flag("host_hung")
+	_a(ns.is_host() and ns.peers.size() == 1 and ns.in_world, "v26_host_still_connected_after_hang")
+	# Чанки и мобы вокруг далёкого клиента
+	_a(await _until(func() -> bool: return _has("far_moved"), 40.0), "v26_far_flag")
+	var cm := _wake_cm()
+	var far := Vector3(FAR_XZ.x, float(cm.walk_height_at(int(FAR_XZ.x), int(FAR_XZ.y))) + 0.2, FAR_XZ.y)
+	var fc: Vector2i = cm.world_to_chunk(far)
+	_a(await _until(func() -> bool: return cm.remote_center_count() > 0 and (cm.get("_loaded") as Dictionary).has(fc), 40.0), "v26_chunks_near_client")
+	# Награда убийце: моб у клиента, добивает клиент, хост осыпи не получает
+	var d0: int = int(gs.raw_count("dust"))
+	var wm: GDScript = load("res://scripts/wake_mob.gd")
+	var m2: Node = wm.spawn(main.build._wake_world(), far + Vector3(3, 0, 0), "jumper")
+	m2.set("frozen", true); m2.set_physics_process(false)
+	m2.set("hp", 1)
+	await create_timer(0.8).timeout
+	_a(not bool(m2.get_meta("_culled", false)), "v26_mob_near_client_active")
+	_flag("mob2")
+	_a(await _until(func() -> bool: return not is_instance_valid(m2) or int(m2.get("hp")) <= 0, 30.0), "v26_client_killed_mob")
+	await _wait(30)
+	_a(int(gs.raw_count("dust")) == d0, "v26_host_got_no_reward")
+	# Босс, вызванный клиентом, появляется у хоста
+	for b in get_nodes_in_group("boss"):
+		if is_instance_valid(b) and not b.is_in_group("anaconda"):
+			b.queue_free()
+	gs.set_boss_alive(false)
+	await _wait(5)
+	_flag("boss_free")
+	_a(await _until(func() -> bool: return get_nodes_in_group("anaconda").size() > 0, 30.0), "v26_client_boss_on_host")
+	var an: Node = get_nodes_in_group("anaconda")[0]
+	an.set_physics_process(false); an.set("frozen", true)
+	# Мать/Анаконда бьют клиента, не только хоста
+	var av: Node = ns.avatar_of(int(ns.peers.keys()[0])) if not ns.peers.is_empty() else null
+	var h0 := int(gs.player_hp)
+	if av:
+		load("res://scripts/combat_util.gd").hurt(av, 8, "Анаконда: касание", an.global_position if an is Node3D else Vector3.INF)
+	_flag("boss_hurt")
+	_a(int(gs.player_hp) == h0, "v26_host_not_hurt_by_client_hit")
+	if shot != "" and av is Node3D and an is Node3D:
+		var hp := main.get_node("Player") as Node3D
+		var ap: Vector3 = (av as Node3D).global_position
+		(an as Node3D).global_position = ap + Vector3(0, 0, -6)
+		hp.global_position = ap + Vector3(0, 1.2, 11.0)
+		hp.rotation.y = 0.0
+		hp.get_node("CameraPivot").rotation.x = -0.14
+		await create_timer(0.7).timeout
+		await RenderingServer.frame_post_draw
+		var pth := shot.replace(".png", "_boss_client.png")
+		root.get_viewport().get_texture().get_image().save_png(pth)
+		print("MP SHOT ", pth)
+	# Возрождение аватара клиента после смерти
+	_flag("cdie_go")
+	_a(await _until(func() -> bool: return _model_dead(av), 10.0), "v26_client_avatar_dead")
+	_a(await _until(func() -> bool: return _has("cdie_done"), 20.0), "v26_client_revived_flag")
+	_a(await _until(func() -> bool: return _model_ok(av), 8.0), "v26_client_avatar_revived")
+	_flag("v26_host_done")
+
+
+func _client_v026() -> void:
+	# Медленный вход: пока хост завис, соединение держится (таймаут не укорочен).
+	_a(await _until(func() -> bool: return _has("host_hanging"), 40.0), "v26_saw_hang")
+	_a(await _until(func() -> bool: return _has("host_hung") and ns.in_world and ns.is_client() and ns.multiplayer.multiplayer_peer != null and ns.multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED, 20.0), "v26_client_stayed_during_hang")
+	var cm := _wake_cm()
+	var far := Vector3(FAR_XZ.x, float(cm.walk_height_at(int(FAR_XZ.x), int(FAR_XZ.y))) + 0.2, FAR_XZ.y)
+	ns.teleport_local(far)
+	await _wait(20)
+	_flag("far_moved")
+	var r0: int = int(ns.stats.get("rewards_recv", 0))
+	_a(await _until(func() -> bool:
+		if not _has("mob2"): return false
+		for p in ns.proxies.values():
+			if is_instance_valid(p) and p.kind == "wake_mob" and (p as Node3D).global_position.distance_to(far) < 8.0: return true
+		return false, 40.0), "v26_far_proxy_seen")
+	for p in ns.proxies.values():
+		if is_instance_valid(p) and p.kind == "wake_mob" and (p as Node3D).global_position.distance_to(far) < 8.0:
+			_a(p.get_node_or_null("HPBar") != null, "v26_proxy_hp_bar")
+			p.take_damage(50)
+	_a(await _until(func() -> bool: return int(ns.stats.get("rewards_recv", 0)) > r0, 30.0), "v26_reward_to_killer")
+	_a(await _until(func() -> bool: return _has("boss_free"), 30.0), "v26_boss_free")
+	ns.request_boss("anaconda", far + Vector3(0, 0, 8), "summon")
+	_a(await _until(func() -> bool:
+		for p in ns.proxies.values():
+			if is_instance_valid(p) and p.kind == "boss_anaconda": return true
+		return false, 30.0), "v26_client_sees_own_boss")
+	var hp0 := int(gs.player_hp)
+	_a(await _until(func() -> bool: return _has("boss_hurt") and (int(gs.player_hp) < hp0 or int(ns.stats.hurt_recv) > 0), 20.0), "v26_boss_hurt_client")
+	# Смерть и возрождение — хост должен снова увидеть модель
+	_a(await _until(func() -> bool: return _has("cdie_go"), 20.0), "v26_cdie_go")
+	var hold: int = gs.player_hp
+	gs.player_hp = 0
+	await create_timer(2.5).timeout
+	gs.player_hp = maxi(hold, 20)
+	await create_timer(1.5).timeout
+	_flag("cdie_done")
+	_a(await _until(func() -> bool: return _has("v26_host_done"), 20.0), "v26_host_done")

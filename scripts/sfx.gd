@@ -58,6 +58,26 @@ static func play(kind: String, host: Node, volume_db: float = -12.0, pitch: floa
 	p.finished.connect(p.queue_free)
 	p.play()
 
+
+static func play_path2d(path: String, host: Node, volume_db: float = 0.0) -> void:
+	## v0.26: фраза босса — без затухания по расстоянию (3D на высоте арены почти не слышно).
+	played.append(path)
+	if played.size() > 64:
+		played.remove_at(0)
+	if host == null or not host.is_inside_tree():
+		return
+	var stream: AudioStream = _stream(path)
+	if stream == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = volume_db
+	p.bus = &"SFX" if AudioServer.get_bus_index("SFX") >= 0 else &"Master"
+	host.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+
+
 static func _stream(path: String) -> AudioStream:
 	# Short effects use predecoded PCM: no OggPacketSequencePlayback survives scene teardown.
 	# Keep original CC0 source files and journal IDs for save/tests/attribution.
