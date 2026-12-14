@@ -106,12 +106,13 @@ func _sign(text: String, pos: Vector3, size := 40) -> Label3D:
 
 
 func _build_signs(nb: int, nm: int) -> void:
-	_sign("Галерея\nиди вперёд по тропе", Vector3(-1.5, 3.2, -9.0), 56)
-	_sign("Вода", Vector3(8.5, 3.0, -18.5), 64)
-	_sign("Руины", Vector3(8.5, 8.0, -35.5), 64)
-	_sign("Все блоки", Vector3(BLOCK_SIGN_X, 4.5, GL.BLOCKS_Z0 + 2.5), 64)
-	_sign("Мобы", Vector3(GL.MOB_X + 0.5, 4.5, GL.mobs_z0(nb) + 2.5), 64)
-	_sign("Боссы", Vector3(GL.BOSS_X, 9.0, GL.bosses_z0(nb, nm) + 6.0), 72)
+	# v0.27: подписи зон — над зоной, подальше от тропы и не огромные (не режутся краем кадра)
+	_sign("Галерея", Vector3(3.5, 8.6, -6.0), ZONE_FONT)
+	_sign("Вода", Vector3(8.5, 3.0, -24.5), ZONE_FONT)
+	_sign("Руины", Vector3(8.5, 8.0, -40.5), ZONE_FONT)
+	_sign("Все блоки", Vector3(BLOCK_SIGN_X + 3.0, 4.0, GL.BLOCKS_Z0 - 3.0), ZONE_FONT)
+	_sign("Мобы", Vector3(GL.MOB_X + 3.0, 4.0, GL.mobs_z0(nb) - 3.0), ZONE_FONT)
+	_sign("Боссы", Vector3(GL.BOSS_X + 4.0, 8.0, GL.bosses_z0(nb, nm) - 4.0), ZONE_FONT)
 	var list := block_list()
 	for i in range(list.size()):
 		var c := GL.block_cell(i)
@@ -119,6 +120,7 @@ func _build_signs(nb: int, nm: int) -> void:
 		_sign(ItemDB.display_name(str(list[i]), str(list[i])), Vector3(c.x + 0.5, c.y + h + 0.6, c.z + 0.5), 30)
 
 const BLOCK_SIGN_X := 5.5
+const ZONE_FONT := 44
 
 
 func _add(zone: String, id: String, nm: String, node: Node3D) -> void:

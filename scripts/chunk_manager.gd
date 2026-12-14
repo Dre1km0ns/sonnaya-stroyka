@@ -82,6 +82,7 @@ func _on_settings_changed() -> void:
 
 
 func _apply_radius(r: int) -> void:
+	if _gal_on: r = maxi(r, GL.VIEW_RADIUS)   # v0.27: в галерее видно всю линию
 	load_radius = clampi(r, 1, 12)
 	unload_radius = load_radius + 1
 
@@ -98,6 +99,7 @@ func setup(player: Node3D, world_seed: int = 1337) -> void:
 	_seed = world_seed
 	_has_seed = true
 	_gal_on = GL.active(int(_seed), is_dream_layer, panorama_mode)
+	if _gal_on: _apply_radius(load_radius)
 	_center = Vector2i(999999, 999999)
 	# Сразу (синхронно) — только чанки вокруг игрока, остальное догрузится по кадрам.
 	if panorama_mode or _physics_active():

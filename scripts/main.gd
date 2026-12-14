@@ -133,6 +133,7 @@ func _setup_gallery(new_world: bool) -> void:
 	if _gallery_place_blocks and not NetSession.is_client():
 		gallery.call("place_blocks", wake_voxels)
 	GameState.god_mode = true
+	if GameState.weather != "clear": GameState.weather = "clear"; GameState.weather_fog_k = 0.0; GameState.weather_rain_k = 0.0
 	call_deferred("_gallery_hide_goals")
 	if new_world:
 		player.global_position = GameState.spawn_point

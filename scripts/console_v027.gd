@@ -9,7 +9,7 @@ const HELP := {
 	"goal": "Текущая цель на панели целей и следующий ★-этап. Пример: goal",
 	"hintcheck": "Подсказки Сна в чате: сколько строк сейчас висит. После пробуждения должно быть 0. «hintcheck тест» — добавить тестовую подсказку (во Сне). Пример: hintcheck",
 	"phantom": "Фантом испытания: «phantom» — поставить модель фантома в 3 м перед тобой, «phantom убрать» — убрать, «phantom статус» — сколько фантомов показано в испытании. Пример: phantom",
-	"gallery": "Галерея (дев-сид 12): без слова — список зон и сколько экспонатов; «gallery <зона>» — перенестись к зоне: старт, дерево, вода, руины, блоки, мобы, боссы; «gallery время» — включить или выключить вечный полдень; «gallery доставить» — поставить недостающие блоки-экспонаты. Пример: gallery боссы",
+	"gallery": "Галерея (дев-сид 12): без слова — список зон и сколько экспонатов; «gallery <зона>» — перенестись к зоне: старт, дерево, вода, руины, блоки, мобы, боссы; «gallery время» — включить или выключить вечный полдень; «gallery доставить» — поставить недостающие блоки-экспонаты; «gallery вид» — проверить дальность видимости, туман, погоду и размер подписей зон. Пример: gallery боссы",
 	"netfix": "Проверка исправлений сети v0.27: выбор оси «вверх» для сегментов Анаконды у клиента (без предупреждения colinear). Пример: netfix",
 }
 
@@ -88,6 +88,15 @@ static func run(c: Node, a: PackedStringArray) -> String:
 			if arg in ["время", "time"]:
 				GameState.gallery_daylock = not GameState.gallery_daylock
 				return "Вечный полдень включён." if GameState.gallery_daylock else "Время снова идёт. Ночные мобы всё равно не придут."
+			if arg in ["вид", "view", "туман"]:
+				var gsx := c.get_node("/root/GameSettings")
+				var cmx := c.get_tree().current_scene.get("wake_chunks") as Node
+				var rad := int(cmx.get("load_radius")) if cmx else -1
+				var fe := float(gsx.call("fog_end_distance"))
+				var small := true
+				for s in g.find_children("*", "Label3D", true, false):
+					if (s as Label3D).font_size > 48: small = false
+				return "Прогрузка: %d чанков. Туман начинается с %d м, полностью — %d м. Погода: %s. Подписи зон: %s." % [rad, int(fe * 0.8), int(fe), str({"clear": "ясно", "rain": "дождь", "fog": "туман"}.get(GameState.weather, GameState.weather)), "маленькие" if small else "БОЛЬШИЕ"]
 			if arg in ["доставить", "rebuild"]:
 				var n := int(g.call("place_blocks", c.get_tree().current_scene.get("wake_voxels")))
 				return "Доставлено блоков: %d." % n

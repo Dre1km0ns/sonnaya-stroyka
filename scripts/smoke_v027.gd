@@ -65,6 +65,8 @@ func run(tree: SceneTree) -> void:
 		var r: String = str(con.execute("gallery боссы"))
 		var zp: Dictionary = g.get("zone_pos")
 		_a(r.contains("Боссы") and pl.global_position.distance_to(zp.bosses) < 1.0 and str(con.execute("help gallery")).contains("Галерея"), 27008)
+		var gv := str(con.execute("gallery вид"))
+		_a(gv.contains("Прогрузка: 9") and gv.contains("ясно") and gv.contains("маленькие"), 27013)
 		_a(str(con.execute("gallery время")).contains("идёт") and not G.gallery_daylock and str(con.execute("gallery время")).contains("включён"), 27010)
 	scene.queue_free(); await T.process_frame; T.current_scene = null; G.reset_state()
 	_a(not G.gallery, 27011)

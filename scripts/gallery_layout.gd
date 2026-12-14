@@ -25,6 +25,7 @@ const BOSS_X := 12
 ## Пресеты Chunky, которые относятся к боссам (стоят в зоне боссов) или не мобы вовсе.
 const BOSS_PRESETS := ["mother", "anton", "clown", "clown_shard", "clown_friend"]
 const NOT_MOBS := ["player"]
+const VIEW_RADIUS := 9                    # галерея прогружает 9 чанков (плоские — дёшево), туман у самого края
 const ZONES := ["spawn", "tree", "water", "ruin", "blocks", "mobs", "bosses"]
 const ZONE_NAMES := {"spawn": "Старт", "tree": "Дерево", "water": "Вода", "ruin": "Руины", "blocks": "Все блоки", "mobs": "Мобы", "bosses": "Боссы"}
 

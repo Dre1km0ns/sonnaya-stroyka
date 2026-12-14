@@ -375,8 +375,15 @@ func apply_environment(env: Environment) -> void:
 	env.adjustment_saturation = 1.0
 
 
+func _gallery() -> bool:
+	var gs := get_node_or_null("/root/GameState")
+	return gs != null and bool(gs.get("gallery")) and not gs.is_dream()
+
+
 func fog_end_distance() -> float:
-	return maxf(12.0,render_distance*16.0-8.0)
+	var r := render_distance
+	if _gallery(): r = maxi(r, 9)   # v0.27: галерея (сид 12) — прогрузка 9 чанков
+	return maxf(12.0,r*16.0-8.0)
 
 func apply_distance_fog(env: Environment) -> void:
 	if env == null: return
@@ -387,7 +394,8 @@ func apply_distance_fog(env: Environment) -> void:
 	var wk := 0.0
 	var gs := get_node_or_null("/root/GameState")
 	if gs and not gs.is_dream(): wk = float(gs.weather_fog_k)
-	env.fog_depth_begin = fog_end_distance()*0.35*lerpf(1.0, 0.15, wk)
+	# v0.27: в галерее туман только у самого края прогрузки, погоды нет
+	env.fog_depth_begin = fog_end_distance()*(0.8 if _gallery() else 0.35*lerpf(1.0, 0.15, wk))
 	env.fog_depth_end = fog_end_distance()*lerpf(1.0, 0.35, wk)
 	env.fog_depth_curve = 1.0
 	env.fog_sky_affect = 0.8

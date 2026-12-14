@@ -58,6 +58,7 @@ func set_weather(kind: String, instant: bool = false) -> void:
 
 
 func _roll() -> String:
+	if GameState.gallery: return "clear"   # v0.27: в галерее всегда ясно
 	var r := _rng.randf()
 	if r < 0.55: return "clear"
 	if r < 0.80: return "rain"
