@@ -209,6 +209,8 @@ func _make_mob(id: String) -> Node3D:
 		var n: Node3D = load(str(e[1])).new()
 		if str(e[3]) != "" and n.has_method("configure"): n.call("configure", str(e[3]))
 		return n
+	if id == "phantom":
+		return load("res://scripts/dream_trial_view.gd").call("make_phantom")   # как в испытании — призрачный
 	return Chunky.make(id)
 
 

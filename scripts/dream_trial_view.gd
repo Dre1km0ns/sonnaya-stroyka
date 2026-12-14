@@ -117,7 +117,7 @@ func show_tick(tick: int) -> void:
 			m.visible = false
 			continue
 		var p: Vector2i = fr[i]
-		var tgt := Vector3(p.x + 0.5, y, p.y + 0.5)   # ноги на уровне земли испытания
+		var tgt := _phantom_spot(p, y)
 		if not m.visible or m.position.distance_to(tgt) > 1.6:
 			m.position = tgt
 		else:
@@ -136,6 +136,29 @@ func show_tick(tick: int) -> void:
 		if fr.size() < shown_phantoms: _sound("trial_burn", -16.0); _sfx_cd = 0.12
 		elif cells.size() > shown_broken: _sound("trial_breach", -12.0); _sfx_cd = 0.12
 	shown_phantoms = fr.size(); shown_broken = cells.size()
+
+
+func _phantom_spot(p: Vector2i, y: float) -> Vector3:
+	## Куда поставить модель фантома в клетке p. Блок высотой 1 (пол, порог) — стоит на нём.
+	## В стене (грызёт её) — прижат снаружи к стене, а не спрятан внутри блоков.
+	var B: Dictionary = GameState.dream_blocks
+	var yi := int(y)
+	var lo := B.has(Vector3i(p.x, yi, p.y)); var hi := B.has(Vector3i(p.x, yi + 1, p.y))
+	var base := Vector3(p.x + 0.5, y, p.y + 0.5)
+	if lo and not hi:
+		return base + Vector3(0, 1, 0)
+	if not lo and not hi:
+		return base
+	var core: Vector3i = _res.get("core", Vector3i(p.x, yi, p.y))
+	var best := Vector2i.ZERO; var best_d := -1.0
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var q: Vector2i = p + d
+		if B.has(Vector3i(q.x, yi, q.y)) or B.has(Vector3i(q.x, yi + 1, q.y)): continue
+		var dd := Vector2(q.x - core.x, q.y - core.z).length()
+		if dd > best_d: best_d = dd; best = d
+	if best_d < 0.0:
+		return base + Vector3(0, 2, 0)   # со всех сторон стена — видно сверху
+	return base + Vector3(best.x, 0, best.y) * 0.8
 
 
 func _process(delta: float) -> void:

@@ -1,3 +1,47 @@
+# Передача работы — Сонная стройка v0.27 (выпущена 14.12.2026)
+
+Обновлено 14.12.2026 (МСК). Ветка `wip/v0.27` от `main` (v0.26). Что изменилось — в CHANGELOG_V0.27.md. Разделы v0.26 и ниже по-прежнему действуют. «Всё про всё» для этой версии не пишется.
+
+**Порт.** Игра работает на **UDP 24567**, поиск игр по LAN — на **UDP 24568**. Их и пробрасывать на роутере. Порт 24577 нужен только тесту `tools/mp_smoke.gd`.
+
+## Как проверить v0.27
+- Парс и смоук — как в v0.26. Новые коды: 19052–19058 (фантомы, HUD, подсказки, сеть, меню) и 27001–27012 (галерея, `scripts/smoke_v027.gd`).
+- Сеть — как в v0.26, плюс галерея: `… -s res://tools/mp_smoke.gd -- --role=host --seed=12` и `… --role=client --seed=12`. Сообщения об ошибках в логе клиента считать так: `grep -c ERROR`, `grep -c net_proxy`. Должно быть 0.
+- Бот 40 минут — как в v0.26, результат в `benchmarks/v027_bot.json`. Бот играет на обычном сиде, галерею не трогает.
+- Консоль DevSeed: `menufit`, `hudcheck`, `goal`, `hintcheck`, `phantom` (`статус` / `убрать`), `netfix`, `gallery` (зоны: старт, дерево, вода, руины, блоки, мобы, боссы; `время`, `доставить`).
+- Кадры (скрипты лежат вне репозитория, в `/workspace/v027-shots/`):
+  - `fix_screens.gd` и `trial_screens.gd` — правки;
+  - `gallery_screens.gd` — галерея;
+  - `gallery_reload.gd` — сохранение и загрузка галереи.
+  
+  Запуск: `DISPLAY=:79 XDG_DATA_HOME=/tmp/x … --rendering-method gl_compatibility -s <скрипт>`. Кадры пишутся в `/workspace/shots/v027/`.
+
+## Где код v0.27
+- Галерея:
+  - `scripts/gallery_layout.gd` — раскладка без GameState, её читает и поток генерации;
+  - `scripts/gallery_world.gd` — экспонаты, подписи, блоки;
+  - `main.gd` `_setup_gallery`;
+  - `GameState.GALLERY_SEED / gallery / gallery_daylock / is_dev_console_seed`;
+  - `day_cycle.gd` — вечный полдень.
+- Генератор: в `chunk_job.gd` и `chunk_manager.gd` флаг `_gal_on` считается в `configure` / `setup`. При нём:
+  - `height_at` возвращает 0;
+  - озеро, руина и дерево есть только в своих чанках;
+  - нет реагентов, пещер и поселений.
+  
+  Флаг закеширован, потому что `height_at` вызывается очень часто: вызов функции на каждый запрос замедлял прогрузку, и тест 1216 начинал падать.
+- Меню — `main_menu.gd` (`MENU_*`, `menu_layout_height`). Подсказка сида 12 — `_update_seed_info`.
+- HUD — `hud.gd` (`DevBadge` справа, `overlap_report`, `remove_chat_lines`).
+- Цель — `objectives.gd` (`current`, `_step_open`).
+- Подсказки Сна — `game_state.dream_hint_lines`, `clear_dream_hints`, сигнал `dream_hints_cleared`. Вызов из `world_switcher.wake_up`.
+- Фантомы — `dream_trial_view.gd` (`make_phantom`, `ghostify`, `_phantom_spot`), пресет `phantom`.
+- Сеть — `net_proxy.gd` (`up_for`, `_face`, очистка `_segs` в `die_out`). `NetSession.PROTO = "0.27"`.
+- Консоль — `scripts/console_v027.gd`.
+
+## Известное
+- Антон в галерее стоит в статичной позе: его анимация живёт в скрипте босса. Мобы на chunky_body дышат на месте.
+- Общий вид галереи с высоты съедает туман Яви. Зоны лучше смотреть вблизи (`gallery <зона>`).
+- Вехи в галерее спрятаны: показываются по F2, сохранённая настройка не меняется.
+
 # Передача работы — Сонная стройка v0.26 (выпущена 29.11.2026)
 
 Обновлено: 29.11.2026, МСК. Ветка `wip/v0.26` от тега `v0.25.1`. Изменения — CHANGELOG_V0.26.md. Разделы v0.25.1 и ниже в силе (запуск, сборка, правила владельца). «Всё про всё» для этой версии не пишется.
@@ -7,7 +51,7 @@
 ## Как проверить v0.26
 - Парс: `/home/box/godot/godot --headless --path . --script res://tools/parse_check.gd` → `PARSE DONE bad=0`.
 - Смоук: `XDG_DATA_HOME=/tmp/xsmoke /home/box/godot/godot --headless --path . --script res://scripts/smoke_test.gd` → `SMOKE: OK` (на выходе движок может упасть `corrupted size vs. prev_size` / `double free` — это известный баг выхода, смоук при этом уже прошёл).
-- Сеть: два процесса, порт 24577, разные `XDG_DATA_HOME` (`/tmp/mph` и `/tmp/mpc`). Хост ждёт до 90 с.
+- Сеть (тест): два процесса на порту 24577 — это порт только для `mp_smoke`; порт игры UDP 24567, поиск по LAN 24568. Разные `XDG_DATA_HOME` (`/tmp/mph` и `/tmp/mpc`). Хост ждёт до 90 с.
   `… -s res://tools/mp_smoke.gd -- --role=host` и `… --role=client`.
   Кроме прежних шагов: медленный вход (хост висит 7 с, клиент не отваливается), чанки и активный моб у клиента далеко от хоста, награда убийце, босс клиента создаётся на хосте, удар босса по клиенту, модель аватара после смерти и возрождения.
   С окном: `DISPLAY=:77 … --rendering-method gl_compatibility … -- --role=host --shot=/workspace/shots/v026/05_mp.png` (клиент пишет `05_mp_client.png`, хост после Анаконды — `05_mp_boss_client.png`).
