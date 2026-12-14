@@ -164,7 +164,7 @@ func _build_ui() -> void:
 	for k in _screens.keys():
 		_ui.add_child(_screens[k])
 	var ver := Label.new()
-	ver.text = "Сонная стройка v0.26 · Godot 4.7"
+	ver.text = "Сонная стройка v0.27 · Godot 4.7"
 	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	ver.offset_left = 14
 	ver.offset_top = -32
@@ -192,9 +192,9 @@ func _build_main_screen() -> Control:
 	box.anchor_bottom = 1.0
 	box.offset_left = -220
 	box.offset_right = 220
-	box.offset_top = 90
-	box.offset_bottom = -40
-	box.add_theme_constant_override("separation", 14)
+	box.offset_top = MENU_TOP
+	box.offset_bottom = -24
+	box.add_theme_constant_override("separation", MENU_SEP)  # v0.27: все 7 кнопок влезают в 1280×720 (любое 16:9)
 	root.add_child(box)
 	var title := UiTheme.title_label("Сонная стройка", 64)
 	box.add_child(title)
@@ -202,7 +202,7 @@ func _build_main_screen() -> Control:
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 1.0))
 	box.add_child(sub)
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 50)
+	spacer.custom_minimum_size = Vector2(0, MENU_SPACER)
 	box.add_child(spacer)
 	_main_btn(box, "Играть", _on_play)
 	_main_btn(box, "Создать сетевую игру", _on_host_game)
@@ -258,11 +258,27 @@ func _build_howto_screen() -> Control:
 	return pr[0]
 
 
+## v0.27: размеры главного меню. 7 кнопок × 46 + отступы помещаются в окно 720 по высоте
+## (stretch canvas_items: любое 16:9 масштабируется из 1280×720).
+const MENU_TOP := 36
+const MENU_SEP := 10
+const MENU_SPACER := 16
+const MENU_BTN_H := 46
+const MENU_BUTTONS := 7
+
+
+static func menu_layout_height() -> int:
+	## v0.27: расчётная высота столбца меню (заголовок 64 + подзаголовок 20 + кнопки). Для menufit.
+	var title_h := 88; var sub_h := 28
+	var rows := 3 + MENU_BUTTONS
+	return MENU_TOP + title_h + sub_h + MENU_SPACER + MENU_BUTTONS * MENU_BTN_H + (rows - 1) * MENU_SEP + 24
+
+
 func _main_btn(box: Container, text: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 54)
-	b.add_theme_font_size_override("font_size", 24)
+	b.custom_minimum_size = Vector2(0, MENU_BTN_H)
+	b.add_theme_font_size_override("font_size", 22)
 	b.pressed.connect(cb)
 	box.add_child(b)
 	return b

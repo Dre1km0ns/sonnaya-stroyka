@@ -182,6 +182,7 @@ func enter_dream() -> void:
 func wake_up(abort_transfer:bool=false) -> Dictionary:
 	var result:=GameState.resolve_wake(abort_transfer)
 	if result.ok:
+		GameState.clear_dream_hints()  # v0.27
 		# One safety chunk at a far return bed, never a global worker join or a 9-chunk load.
 		for cm in get_tree().get_nodes_in_group("chunk_manager"):
 			if not cm.is_dream_layer and not cm.panorama_mode and wake_root.is_ancestor_of(cm): cm.ensure_chunk_loaded(cm.world_to_chunk(GameState.spawn_point))

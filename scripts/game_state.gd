@@ -18,6 +18,7 @@ signal anchor_selected(t: int)
 ## Короткое всплывающее сообщение над хотбаром (подсказки внизу скрыты по просьбе игрока).
 signal toast(text: String)
 signal chat_message(text: String, color: Color)
+signal dream_hints_cleared(texts: Array)  # v0.27: подсказки Сна убираются из чата при пробуждении
 signal player_hp_changed(hp: int, max_hp: int)
 signal hit_marker(kind: String)                      # v0.15: «hit» / «core» / «bounce» / «sealed» / «kill» / «immune»
 signal player_hurt_from(origin: Vector3, dmg: int)   # v0.15: откуда прилетел урон (для дуги направления)
@@ -410,6 +411,7 @@ func reset_state() -> void:
 	tutorial_active = false; tutorial_done = {}; tutorial_early = {}; tutorial_gift = false; tutorial_started_msec = 0; tutorial_times = {}
 	selected_anchor = AnchorType.NAIL
 	last_hint = ""
+	dream_hint_lines.clear()
 	awake_time = 0.0
 	day_time = 0.0
 	craft_menu_open = false
@@ -2045,13 +2047,29 @@ func tick_stamina(delta: float, sprinting: bool) -> void:
 		stamina_changed.emit(stamina, stamina_tired)
 
 
+var dream_hint_lines: Array[String] = []   # v0.27: строки-подсказки Сна, которые сейчас в чате
+
+
 func set_hint(text: String, to_chat: bool = true) -> void:
 	if to_chat and text != last_hint and is_dream() and dream_hint_allowed(text):
 		chat(text, Color(0.85, 0.8, 1.0), true)
+		if not dream_hint_lines.has(text): dream_hint_lines.append(text)
+		if dream_hint_lines.size() > 32: dream_hint_lines.pop_front()
 	elif to_chat and text != last_hint:
 		chat(text)
 	last_hint = text
 	hint_changed.emit(text)
+
+
+func clear_dream_hints() -> int:
+	## v0.27: при пробуждении подсказки Сна («Выбран Клин… Q — материализовать») не должны висеть в Яви.
+	var n := dream_hint_lines.size()
+	var texts: Array = dream_hint_lines.duplicate()
+	dream_hint_lines.clear()
+	last_hint = ""
+	dream_hints_cleared.emit(texts)
+	hint_changed.emit("")
+	return n
 
 
 func add_reagents(amount: int) -> void:

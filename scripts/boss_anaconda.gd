@@ -135,14 +135,6 @@ func boss_title() -> String:
 	return "Анаконда"
 
 
-func boss_hint() -> String:
-	if state == S.STUNNED:
-		return "   — ОСЛЕПЛЕНА СВЕТОМ!"
-	if is_invulnerable():
-		return "   — в земле"
-	return "   — бей СВЕТОМ факелов"
-
-
 func _ready() -> void:
 	_rng.randomize()
 	add_to_group("anaconda")
