@@ -93,6 +93,7 @@ var output: RichTextLabel
 func _ready() -> void:
 	preload("res://scripts/console_v025.gd").register()
 	preload("res://scripts/console_v026.gd").register()
+	preload("res://scripts/console_v027.gd").register()
 	layer = 40
 	add_to_group("dev_console")
 	panel = PanelContainer.new()
@@ -115,7 +116,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation",8)
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "КОНСОЛЬ РАЗРАБОТЧИКА  /  DevSeed 6767676767"
+	title.text = "КОНСОЛЬ РАЗРАБОТЧИКА  /  DevSeed %s" % ("12 · Галерея" if GameState.gallery else "6767676767")
 	title.add_theme_color_override("font_color",Color(0.54,0.94,0.78))
 	title.add_theme_font_size_override("font_size",18)
 	box.add_child(title)
@@ -133,7 +134,7 @@ func _ready() -> void:
 	panel.hide()
 	_print("Только DevSeed. Команды меняют текущий мир. Введите help.")
 func allowed() -> bool:
-	return GameState.dev_mode and GameState.world_seed==GameState.DEV_SEED
+	return GameState.dev_mode and GameState.is_dev_console_seed()
 func open() -> bool:
 	if not allowed() or GameState.ui_blocked(): return false
 	GameState.console_open = true

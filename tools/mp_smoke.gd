@@ -50,10 +50,14 @@ func _world_sig() -> String:
 				h = (h * 31 + int(cm.height_at(x, z)) + (7 if cm.is_world_in_lake(Vector3(x, 0, z)) else 0)) % 1000000007
 	return "%d|%d" % [int(gs.world_seed), h]
 
+var seed_text := "6767676767"
+
+
 func _go() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--role="): role = a.substr(7)
 		if a.begins_with("--shot="): shot = a.substr(7)
+		if a.begins_with("--seed="): seed_text = a.substr(7)   # v0.27: --seed=12 — сетевая галерея
 	gs = root.get_node("GameState"); ns = root.get_node("NetSession")
 	root.get_node("GameSettings").dream_start = false
 	if role == "host": await _host()
@@ -64,8 +68,8 @@ func _go() -> void:
 func _host() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	for f in DirAccess.get_files_at(DIR): DirAccess.remove_absolute(DIR + f)
-	var meta: Dictionary = load("res://scripts/world_store.gd").create_world("Сеть тест", "6767676767", gs.seed_from_text("6767676767"), false)
-	gs.begin_world(str(meta.get("name","Сеть")), str(meta.get("folder","")), "6767676767", gs.seed_from_text("6767676767"), false)
+	var meta: Dictionary = load("res://scripts/world_store.gd").create_world("Сеть тест", seed_text, gs.seed_from_text(seed_text), false)
+	gs.begin_world(str(meta.get("name","Сеть")), str(meta.get("folder","")), seed_text, gs.seed_from_text(seed_text), false)
 	gs.tutorial_enabled = false
 	change_scene_to_file("res://scenes/main.tscn")
 	await _wait(120)
@@ -78,6 +82,12 @@ func _host() -> void:
 	_flag("host_ready")
 	_a(await _until(func() -> bool: return ns.peers.size() == 1, 40.0), "peer_joined")
 	_a(gs.net_players == 2, "net_players")
+	if gs.gallery:
+		# v0.27: хост держит галерею — клиент должен увидеть те же экспонаты, мобов нет
+		_a(get_first_node_in_group("gallery_world") != null and get_nodes_in_group("enemy").is_empty(), "host_gallery")
+		_a(await _until(func() -> bool: return _has("client_done"), 90.0), "client_done")
+		ns.leave()
+		return
 	_a(is_equal_approx(gs.boss_player_scale(), 1.0 + gs.MP_BOSS_HP_PER_PLAYER), "boss_scale")
 	_a(await _until(func() -> bool: return ns.avatars.size() == 1 and get_nodes_in_group("remote_player").size() == 1, 20.0), "avatar")
 	var avn: Node3D = get_nodes_in_group("remote_player")[0]
@@ -148,6 +158,23 @@ func _client() -> void:
 	_a(ns.in_world, "client_in_world")
 	_a(gs.net_players == 2, "client_net_players")
 	_a(await _until(func() -> bool: return _fget("host_sig") != "", 5.0) and _world_sig() == _fget("host_sig"), "same_world_seed_and_terrain")
+	if gs.gallery:
+		var gw: Node = get_first_node_in_group("gallery_world")
+		var gb := 0
+		for c in gs.wake_blocks:
+			if gs.wake_blocks[c].get("kind", "") == "bedrock": gb += 1
+		print("MP gallery client: exhibits ", gw.exhibits.size() if gw else -1, " pedestals ", gb, " enemies ", get_nodes_in_group("enemy").size())
+		_a(gw != null and gw.exhibits.size() > 10 and gb >= 20 and get_nodes_in_group("enemy").is_empty() and gs.peaceful, "client_gallery")
+		if shot != "":
+			var cp := main.get_node("Player") as Node3D
+			cp.set_physics_process(false)
+			cp.global_position = Vector3(-1, 3, gw.zone_pos.bosses.z); cp.rotation.y = -0.9
+			await _wait(90)
+			await RenderingServer.frame_post_draw
+			root.get_viewport().get_texture().get_image().save_png(shot.replace(".png", "_gallery_client.png"))
+		_flag("client_done")
+		ns.leave()
+		return
 	print("MP sig host=%s client=%s" % [_fget("host_sig"), _world_sig()])
 	_a(await _until(func() -> bool: return ns.avatars.size() == 1, 20.0), "client_sees_host")
 	_a(await _until(func() -> bool: return _has("host_block") and gs.wake_blocks.has(CELL_H), 20.0), "host_block_arrived")

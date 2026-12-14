@@ -1,4 +1,5 @@
 extends Node3D
+const GL := preload("res://scripts/gallery_layout.gd")
 ## Бесконечный чанковый мир (Явь или Сон), v0.7: 30 уровней вниз + бедрок (y=-31), пещеры со входами,
 ## гнёзда Анаконды (в пещерах и закрытые купола), текучая вода (клеточный автомат как в Minecraft).
 ## Оптимизация: каждый чанк = 1 общий меш террейна (вершинные цвета, скрытые грани не рисуются)
@@ -96,6 +97,7 @@ func setup(player: Node3D, world_seed: int = 1337) -> void:
 		_nest_cache.clear()
 	_seed = world_seed
 	_has_seed = true
+	_gal_on = GL.active(int(_seed), is_dream_layer, panorama_mode)
 	_center = Vector2i(999999, 999999)
 	# Сразу (синхронно) — только чанки вокруг игрока, остальное догрузится по кадрам.
 	if panorama_mode or _physics_active():
@@ -135,6 +137,7 @@ func chunk_origin(coord: Vector2i) -> Vector3:
 
 
 func height_at(wx: int, wz: int) -> int:
+	if _gal_on: return 0   # v0.27: галерея (сид 12) — плоская
 	## Редкие холмы, v0.7 — до 6 уровней (чуть выше). Зависит от сида мира.
 	if absi(wx) <= 14 and absi(wz) <= 14:
 		return 0
@@ -414,6 +417,7 @@ func load_all_pending() -> void:
 
 
 func chunk_has_lake(coord: Vector2i) -> bool:
+	if _gal_on: return coord == GL.LAKE_CHUNK
 	if _is_settlement(coord):
 		return false
 	# v0.22.1: у спавна (|x|, |z| ≤ 14 — четыре чанка вокруг 0,0) озёр нет: вода не лезет под лагерь.
@@ -423,6 +427,7 @@ func chunk_has_lake(coord: Vector2i) -> bool:
 
 
 func chunk_has_ruin(coord: Vector2i) -> bool:
+	if _gal_on: return coord == GL.RUIN_CHUNK
 	if _is_settlement(coord):
 		return true
 	return maxi(absi(coord.x), absi(coord.y)) >= 1 and _chunk_hash(coord, 29) > RUIN_HASH_THRESHOLD
@@ -605,6 +610,7 @@ func _chunk_hash(coord: Vector2i, salt: int = 0) -> float:
 
 
 func _plan_lake(coord: Vector2i) -> Dictionary:
+	if _gal_on: return GL.lake_cells(coord)
 	var cells := {}
 	if not chunk_has_lake(coord):
 		return cells
@@ -694,11 +700,13 @@ const SETTLEMENT_THRESHOLD := 0.999
 const DEV_SETTLEMENT := Vector2i(2, 1)
 
 func _is_settlement(coord: Vector2i) -> bool:
+	if _gal_on: return false
 	if is_dream_layer or maxi(absi(coord.x), absi(coord.y)) < 2:
 		return false
 	return (_seed == GameState.DEV_SEED and coord == DEV_SETTLEMENT) or _chunk_hash(coord, 8127) > SETTLEMENT_THRESHOLD
 
 func ruin_plan(coord: Vector2i) -> Array:
+	if _gal_on: return GL.ruin_plan(coord)
 	var rng := _rng_for(coord, 8421)
 	var out: Array = []
 	if _is_settlement(coord):
@@ -776,6 +784,7 @@ func _add_wall(coord: Vector2i, w: Vector2i) -> void:
 # ---------------------------------------------------------------- деревья (v0.6)
 
 func tree_plan(coord: Vector2i) -> Array:
+	if _gal_on: return GL.tree_plan(coord)
 	## Детерминированные позиции деревьев чанка (зависят от сида): [{base: Vector2i local, h: int}].
 	## Деревья целиком внутри чанка (ствол 3..12 + крона r=2) и не ближе 5 клеток друг к другу.
 	var out: Array = []
@@ -1188,6 +1197,7 @@ func _build_water(root: Node3D, lake_cells: Dictionary) -> void:
 
 
 func _add_reagents(root: Node3D, coord: Vector2i, occupied: Dictionary) -> void:
+	if _gal_on: return
 	if is_dream_layer:
 		return
 	var has_ruin := _ruin_centers.has(coord)
@@ -1437,7 +1447,14 @@ static func depth_kind(y: int) -> String:
 
 
 func _caves_enabled() -> bool:
-	return not is_dream_layer and not panorama_mode
+	return not is_dream_layer and not panorama_mode and not _gal_on
+
+
+var _gal_on := false   # v0.27: дев-сид 12 «Галерея» (только Явь); считается в setup/configure — height_at горячий
+
+
+func _gal() -> bool:
+	return _gal_on
 
 
 func _dev_nest_enabled() -> bool:

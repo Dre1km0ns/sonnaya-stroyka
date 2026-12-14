@@ -114,13 +114,18 @@ func _process(delta: float) -> void:
 		global_position = global_position.lerp(_target, clampf(delta * 10.0, 0.0, 1.0))
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 	for i in range(mini(_segs.size(), _seg_t.size())):
-		var s: Node3D = _segs[i]
+		var sv: Variant = _segs[i]
+		if not is_instance_valid(sv):
+			continue   # v0.27: сегменты уже удалены (die_out) — прокси ещё живёт 0,9 с
+		var s := sv as Node3D
+		if s == null or not s.is_inside_tree():
+			continue
 		var tp: Vector3 = _seg_t[i]
 		s.global_position = tp if s.global_position.distance_to(tp) > 8.0 else s.global_position.lerp(tp, k)
 		if i + 1 < _seg_t.size():
 			var nx: Vector3 = _seg_t[i + 1]
 			if nx.distance_to(tp) > 0.05:
-				s.look_at(tp + (tp - nx), Vector3.UP)
+				_face(s, tp + (tp - nx))
 	if kind == "block_mother":
 		_Vis.play_state(self, "walk" if global_position.distance_to(_target) > 0.05 else "idle")
 
@@ -156,4 +161,19 @@ func die_out() -> void:
 		load("res://scripts/mob_fx.gd").death(self, Color(0.6, 0.5, 0.6), 0.8)
 	for s in _segs:
 		if is_instance_valid(s): s.queue_free()
+	_segs.clear()   # v0.27: не трогать удалённые сегменты в _process
 	get_tree().create_timer(0.9).timeout.connect(queue_free)
+
+
+static func up_for(dir: Vector3) -> Vector3:
+	## v0.27: вверх для look_at — при почти вертикальном направлении берём другую ось (иначе «colinear»).
+	if dir.length_squared() < 0.000001:
+		return Vector3.UP
+	return Vector3.UP if absf(dir.normalized().dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+
+
+func _face(s: Node3D, target: Vector3) -> void:
+	var d := target - s.global_position
+	if d.length_squared() < 0.0004:
+		return
+	s.look_at(target, up_for(d))

@@ -96,7 +96,7 @@ static func create_world(wname: String, stext: String, seed_value: int, peaceful
 		"name": nm,
 		"seed_text": stext,
 		"seed": str(seed_value),
-		"dev": seed_value == 6767676767,
+		"dev": seed_value == 6767676767 or seed_value == 12,
 		"peaceful": peaceful,
 		"created": now,
 		"last_played": now,

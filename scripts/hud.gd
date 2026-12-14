@@ -70,6 +70,7 @@ func _ready() -> void:
 	_build_hearts()
 	_build_phase_label()
 	GameState.chat_message.connect(add_chat)
+	GameState.dream_hints_cleared.connect(remove_chat_lines)
 	GameState.day_phase_changed.connect(func(_p: String) -> void: _update_phase_label())
 	GameState.player_hp_changed.connect(_on_hp)
 	_on_hp(GameState.player_hp, GameState.PLAYER_MAX_HP)
@@ -242,6 +243,60 @@ func add_chat(text: String, color: Color = Color(1, 1, 1)) -> void:
 		var old: Label = _chat[0][0]
 		_chat.remove_at(0)
 		old.queue_free()
+
+
+func overlap_report() -> Array:
+	## v0.27: пары видимых элементов HUD, которые налезают друг на друга (для hudcheck и смоука).
+	var items: Array = []
+	for path in ["Root/DevBadge", "Root/ClarityCaption", "Root/BossBarWrap", "Root/SpecialBar", "Root/DebugLabel", "Root/PhaseLabel"]:
+		var n := get_node_or_null(path) as Control
+		if n and n.is_visible_in_tree(): items.append([n.name, _text_rect(n)])
+	if clarity_bar and clarity_bar.is_visible_in_tree(): items.append(["ClarityBar", clarity_bar.get_global_rect()])
+	if world_label and world_label.is_visible_in_tree(): items.append(["WorldLabel", _text_rect(world_label)])
+	if world_map and world_map.is_visible_in_tree(): items.append(["WorldMap", world_map.get_global_rect()])
+	for op in get_tree().get_nodes_in_group("objective_panel"):
+		if op is Control and (op as Control).is_visible_in_tree() and is_ancestor_of(op):
+			items.append(["ObjectivePanel", (op as Control).get_global_rect()])
+			break
+	var bad: Array = []
+	for i in range(items.size()):
+		for j in range(i + 1, items.size()):
+			var a: Rect2 = items[i][1]; var b: Rect2 = items[j][1]
+			if items[i][0] != items[j][0] and a.size.x > 0 and b.size.x > 0 and a.grow(-1).intersects(b.grow(-1)):
+				bad.append("%s × %s" % [items[i][0], items[j][0]])
+	return bad
+
+
+func _text_rect(n: Control) -> Rect2:
+	## Для Label — только область, где реально нарисован текст (рамка Label может быть шире текста).
+	var r := n.get_global_rect()
+	if n is Label and (n as Label).text != "":
+		var l := n as Label
+		var f := l.get_theme_font("font")
+		var fs := l.get_theme_font_size("font_size")
+		var sz := f.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		sz.x = minf(sz.x, r.size.x); sz.y = minf(sz.y, maxf(r.size.y, sz.y))
+		var x := r.position.x
+		if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT: x = r.end.x - sz.x
+		elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER: x = r.position.x + (r.size.x - sz.x) * 0.5
+		return Rect2(Vector2(x, r.position.y), sz)
+	return r
+
+
+func remove_chat_lines(texts: Array) -> int:
+	## v0.27: убрать из чата строки с этими текстами (подсказки Сна после пробуждения).
+	var n := 0
+	var i := 0
+	while i < _chat.size():
+		var l: Label = _chat[i][0]
+		if texts.has(l.text):
+			_chat.remove_at(i)
+			l.queue_free()
+			n += 1
+		else:
+			i += 1
+	if texts.has(_last_chat_text): _last_chat_text = ""
+	return n
 
 
 func chat_lines() -> Array:
@@ -418,7 +473,15 @@ func _build_labels() -> void:
 	root.add_child(_toast_label)
 	_dev_badge = Label.new()
 	_dev_badge.text = "DEV-СИД 6767676767 · ресурсы ∞"
-	_dev_badge.position = Vector2(24, 116)
+	# v0.27: справа сверху под оверлеем F3 — раньше слева налезал на панель осознанности Сна и подпись карты Яви.
+	_dev_badge.name = "DevBadge"
+	_dev_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_dev_badge.offset_left = -420
+	_dev_badge.offset_right = -14
+	_dev_badge.offset_top = 124
+	_dev_badge.offset_bottom = 146
+	_dev_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_dev_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dev_badge.add_theme_font_size_override("font_size", 15)
 	_dev_badge.add_theme_color_override("font_color", Color(0.55, 1.0, 0.7))
 	_dev_badge.add_theme_color_override("font_outline_color", Color(0, 0, 0))
@@ -585,6 +648,7 @@ func _update_tutorial_focus(delta: float) -> void:
 
 func _refresh_inv() -> void:
 	_dev_badge.visible = GameState.dev_mode
+	_dev_badge.text = "DEV-СИД 12 · ГАЛЕРЕЯ · ресурсы ∞" if GameState.gallery else "DEV-СИД 6767676767 · ресурсы ∞"
 	for i in range(_hotbar.size()):
 		var d: Dictionary = GameState.get_slot(i)
 		_hotbar[i].dream_tint = GameState.is_dream()

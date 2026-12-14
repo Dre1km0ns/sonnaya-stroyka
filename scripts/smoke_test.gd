@@ -614,6 +614,10 @@ func _run() -> void:
 	await smoke24.run(self)
 	_fails.append_array(smoke24.fails)
 	_a(smoke24.done, 24000)
+	var smoke27: RefCounted = load("res://scripts/smoke_v027.gd").new()
+	await smoke27.run(self)
+	_fails.append_array(smoke27.fails)
+	_a(smoke27.done, 27000)
 	if not _fails.is_empty():
 		push_error("SMOKE: FAILED asserts at lines %s" % str(_fails))
 		quit(1)
@@ -2546,8 +2550,11 @@ func _v011_checks() -> void:
 	gs._objectives_eval(true)
 	_a(str(gs.current_objective().id) == "first_anchor" and bool(gs.next_big_objective().get("big", false)), 11073)
 	gs.resolve_wake(true)
-	gs.milestones["chest"] = true  # перескочил вперёд: ★«Первый перенос» всё равно остаётся текущей целью
-	_a(str(gs.current_objective().id) == "first_transfer", 11074)
+	gs.milestones["chest"] = true  # перескочил вперёд: блок ★«Первый перенос» всё равно остаётся текущим
+	# v0.27: пока не закреплено, панель показывает «Закрепи якорем», а не устаревшую «Проснись и найди постройку».
+	_a(str(gs.current_objective().id) == ("first_transfer" if gs.milestones.has("first_anchor") else "first_anchor"), 11074)
+	gs.milestones["first_anchor"] = true
+	_a(str(gs.current_objective().id) == "first_transfer", 11076)
 	gs.milestones["first_transfer"] = true
 	_a(str(gs.current_objective().id) == "shelter", 11075)
 	# --- 16.10 Миграция реальных сейвов v0.10 ---
@@ -3600,10 +3607,26 @@ func _v019_checks() -> void:
 	e = InputEventAction.new(); e.action = "dream_trial"; e.pressed = false; Input.parse_input_event(e)
 	await process_frame
 	_a(view != null and view.playing and view.shown_phantoms > 0 and not G.last_trial.held, 19050)
+	# v0.27: фантомы — Chunky-модели, их столько же, сколько в кадре симуляции (до 12)
+	_a(int(view.call("shown_models")) == mini(int(view.shown_phantoms), 12), 19052)
+	var hud27: Node = scene.get_tree().get_first_node_in_group("hud")
+	var ov_d: Array = hud27.call("overlap_report") if hud27 else ["нет HUD"]
+	_a(ov_d.is_empty(), 19055)
+	if not ov_d.is_empty(): print("SMOKE: overlap dream ", ov_d)
+	G.set_hint("Выбран Клин. Q — материализовать")
+	_a(G.dream_hint_lines.has("Выбран Клин. Q — материализовать"), 19053)
 	scene.switcher.show_result_ui = false
 	scene.switcher.wake_up()
 	await process_frame
 	_a(not view.playing, 19051)
+	_a(G.dream_hint_lines.is_empty() and not (hud27.call("chat_lines") as Array).has("Выбран Клин. Q — материализовать"), 19054)
+	await process_frame
+	var ov_w: Array = hud27.call("overlap_report") if hud27 else ["нет HUD"]
+	_a(ov_w.is_empty(), 19056)
+	if not ov_w.is_empty(): print("SMOKE: overlap wake ", ov_w)
+	var np27: GDScript = load("res://scripts/net_proxy.gd")
+	_a(np27.call("up_for", Vector3(0, -1, 0.001)) == Vector3.RIGHT and np27.call("up_for", Vector3(1, 0, 0)) == Vector3.UP, 19057)
+	_a(int(load("res://scripts/main_menu.gd").call("menu_layout_height")) <= 720, 19058)
 	scene.queue_free(); await process_frame; current_scene = null; G.reset_state()
 	print("SMOKE: v0.19 trial: wall holds / hole, drift, 1-high fail / light burns / shelter / bonus once / blueprint grade / save v14 / scene M OK")
 	await _v020_checks()

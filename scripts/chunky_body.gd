@@ -15,6 +15,7 @@ const PRESETS := {
 	"ghost1": {"h": 1.65, "look": "imp", "suit": Color(0.42, 0.3, 0.34), "suit2": Color(0.3, 0.22, 0.25), "skin": Color(0.55, 0.42, 0.44), "head": "imp", "weapon": "claws", "eye": Color(1.0, 0.6, 0.3)},
 	"ghost2": {"h": 1.65, "look": "demon", "suit": Color(0.24, 0.27, 0.34), "suit2": Color(0.16, 0.17, 0.22), "skin": Color(0.33, 0.38, 0.48), "head": "horns", "weapon": "club", "eye": Color(1.0, 0.8, 0.3)},
 	"ghost3": {"h": 1.65, "look": "skeleton", "suit": Color(0.3, 0.27, 0.24), "suit2": Color(0.22, 0.2, 0.18), "skin": Color(0.8, 0.77, 0.68), "head": "skull", "weapon": "dagger", "eye": Color(1.0, 0.5, 0.2)},
+	"phantom": {"h": 1.7, "look": "shroud", "suit": Color(0.42, 0.36, 0.6), "suit2": Color(0.3, 0.25, 0.45), "skin": Color(0.1, 0.08, 0.16), "head": "hoodvoid", "weapon": "claws", "float": true, "eye": Color(0.85, 0.6, 1.0)},  # v0.27: фантом испытания
 	"jumper": {"h": 1.65, "look": "frog", "suit": Color(0.36, 0.4, 0.26), "suit2": Color(0.28, 0.26, 0.18), "skin": Color(0.42, 0.5, 0.3), "head": "frog", "weapon": "none", "eye": Color(0.95, 0.7, 0.2)},
 	"archer": {"h": 1.7, "look": "ranger", "suit": Color(0.42, 0.31, 0.2), "suit2": Color(0.22, 0.28, 0.2), "skin": Color(0.72, 0.58, 0.46), "head": "hood", "weapon": "bow", "eye": Color(0.12, 0.1, 0.08)},
 	"thief": {"h": 1.15, "look": "thief", "suit": Color(0.25, 0.25, 0.27), "suit2": Color(0.17, 0.17, 0.19), "skin": Color(0.7, 0.56, 0.45), "head": "mask", "weapon": "dagger", "eye": Color(0.95, 0.85, 0.5), "sack": true},
