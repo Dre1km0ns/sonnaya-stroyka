@@ -58,8 +58,13 @@ func _ready() -> void:
 			dream_chunks.setup(player, GameState.world_seed_dream)
 		if NetSession.is_client():
 			pass   # v0.24: лагерь уже есть в мире хоста
+		elif GameState.gallery:
+			GameState.starter_camp_built = true   # v0.27: в галерее вместо лагеря — экспонаты
+			_gallery_place_blocks = true
 		elif not _want_shots() and not _want_shots05() and not _want_shots06() and not _want_shots07() and not _want_shots08() and not _want_shots09() and not _want_inventory_mockup():
 			_build_starter_camp()
+	if GameState.gallery:
+		_setup_gallery(not loaded)
 	var day_script: GDScript = load("res://scripts/day_cycle.gd")
 	var day: Node = day_script.new()
 	$Systems.add_child(day)
@@ -110,11 +115,38 @@ func _ready() -> void:
 	else:
 		saver.save_game("new-world")
 		var gsx := get_node_or_null("/root/GameSettings")
-		if (gsx == null or bool(gsx.get("dream_start"))) and not has_meta("smoke") and not _want_perf() and not NetSession.active() and not NetSession.want_host:
+		if (gsx == null or bool(gsx.get("dream_start"))) and not has_meta("smoke") and not _want_perf() and not NetSession.active() and not NetSession.want_host and not GameState.gallery:
 			start_in_dream()
 	GameState.inventory_changed.emit()
 	# v0.22: летающая надпись над стартовым лагерем убрана совсем
 	print("Сонная стройка v0.27 ready. world=%s seed=%d dev=%s" % [GameState.world_folder, GameState.world_seed, GameState.dev_mode])
+
+
+var _gallery_place_blocks := false
+var gallery: Node3D
+
+
+func _setup_gallery(new_world: bool) -> void:
+	## v0.27 (t161u): дев-сид 12 — галерея. Модели ставятся каждый запуск, блоки — один раз (хост/одиночка).
+	gallery = load("res://scripts/gallery_world.gd").new()
+	wake_world.add_child(gallery)
+	if _gallery_place_blocks and not NetSession.is_client():
+		gallery.call("place_blocks", wake_voxels)
+	GameState.god_mode = true
+	call_deferred("_gallery_hide_goals")
+	if new_world:
+		player.global_position = GameState.spawn_point
+		player.velocity = Vector3.ZERO
+		player.rotation.y = 0.0   # лицом на −Z, к дереву
+
+
+func _gallery_hide_goals() -> void:
+	## Вехи в галерее не нужны: прячем панель, не трогая сохранённую настройку F2.
+	var hud := get_node_or_null("HUD")
+	var wm: Node = hud.get("world_map") if hud else null
+	if wm and bool(wm.get("goals_shown")):
+		wm.set("goals_shown", false)
+		wm.call("_layout")
 
 
 func start_in_dream() -> void:

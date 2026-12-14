@@ -614,6 +614,10 @@ func _run() -> void:
 	await smoke24.run(self)
 	_fails.append_array(smoke24.fails)
 	_a(smoke24.done, 24000)
+	var smoke27: RefCounted = load("res://scripts/smoke_v027.gd").new()
+	await smoke27.run(self)
+	_fails.append_array(smoke27.fails)
+	_a(smoke27.done, 27000)
 	if not _fails.is_empty():
 		push_error("SMOKE: FAILED asserts at lines %s" % str(_fails))
 		quit(1)

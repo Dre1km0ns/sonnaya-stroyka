@@ -9,10 +9,13 @@ const HELP := {
 	"goal": "Текущая цель на панели целей и следующий ★-этап. Пример: goal",
 	"hintcheck": "Подсказки Сна в чате: сколько строк сейчас висит. После пробуждения должно быть 0. «hintcheck тест» — добавить тестовую подсказку (во Сне). Пример: hintcheck",
 	"phantom": "Фантом испытания: «phantom» — поставить модель фантома в 3 м перед тобой, «phantom убрать» — убрать, «phantom статус» — сколько фантомов показано в испытании. Пример: phantom",
+	"gallery": "Галерея (дев-сид 12): без слова — список зон и сколько экспонатов; «gallery <зона>» — перенестись к зоне: старт, дерево, вода, руины, блоки, мобы, боссы; «gallery время» — включить или выключить вечный полдень; «gallery доставить» — поставить недостающие блоки-экспонаты. Пример: gallery боссы",
 	"netfix": "Проверка исправлений сети v0.27: выбор оси «вверх» для сегментов Анаконды у клиента (без предупреждения colinear). Пример: netfix",
 }
 
-const COMPLETIONS := ["menufit", "hudcheck", "goal", "hintcheck", "phantom", "netfix"]
+const COMPLETIONS := ["menufit", "hudcheck", "goal", "hintcheck", "phantom", "netfix", "gallery"]
+const ZONE_ALIASES := {"старт": "spawn", "спавн": "spawn", "дерево": "tree", "вода": "water", "руины": "ruin", "руина": "ruin",
+	"блоки": "blocks", "мобы": "mobs", "боссы": "bosses"}
 
 
 static func register() -> void:
@@ -75,6 +78,31 @@ static func run(c: Node, a: PackedStringArray) -> String:
 			m.global_position = p.global_position + fwd * 3.0
 			m.rotation.y = atan2(-fwd.x, -fwd.z)
 			return "Фантом поставлен в 3 м перед тобой. «phantom убрать» — убрать."
+		"gallery":
+			var g := c.get_tree().get_first_node_in_group("gallery_world")
+			if g == null or not GameState.gallery:
+				return "Галерея есть только в мире с сидом 12. Создай мир и введи сид 12."
+			if arg == "":
+				var cnt: Dictionary = g.call("counts")
+				return "Галерея: блоков %d, мобов %d, боссов и клоунов %d. Время: %s. Зоны: %s." % [int(cnt.blocks), int(cnt.mobs), int(cnt.bosses), "вечный полдень" if GameState.gallery_daylock else "идёт", str(g.call("zone_list"))]
+			if arg in ["время", "time"]:
+				GameState.gallery_daylock = not GameState.gallery_daylock
+				return "Вечный полдень включён." if GameState.gallery_daylock else "Время снова идёт. Ночные мобы всё равно не придут."
+			if arg in ["доставить", "rebuild"]:
+				var n := int(g.call("place_blocks", c.get_tree().current_scene.get("wake_voxels")))
+				return "Доставлено блоков: %d." % n
+			var zone := str(ZONE_ALIASES.get(arg, arg))
+			var zp: Dictionary = g.get("zone_pos")
+			if not zp.has(zone):
+				return "Нет зоны «%s». Зоны: %s." % [arg, str(g.call("zone_list"))]
+			if GameState.is_dream():
+				return "Галерея в Яви. Проснись и повтори."
+			var p := c.get_tree().get_first_node_in_group("player") as Node3D
+			if p == null: return "Игрок не найден."
+			p.global_position = zp[zone]
+			if "velocity" in p: p.set("velocity", Vector3.ZERO)
+			p.rotation.y = 0.0
+			return "Ты у зоны «%s». Иди вперёд по тропе." % str(load("res://scripts/gallery_layout.gd").ZONE_NAMES[zone])
 		"netfix":
 			var up_v: Vector3 = load("res://scripts/net_proxy.gd").call("up_for", Vector3(0, -1, 0.01))
 			var up_h: Vector3 = load("res://scripts/net_proxy.gd").call("up_for", Vector3(1, 0.1, 0))

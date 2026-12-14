@@ -648,6 +648,7 @@ func _update_tutorial_focus(delta: float) -> void:
 
 func _refresh_inv() -> void:
 	_dev_badge.visible = GameState.dev_mode
+	_dev_badge.text = "DEV-СИД 12 · ГАЛЕРЕЯ · ресурсы ∞" if GameState.gallery else "DEV-СИД 6767676767 · ресурсы ∞"
 	for i in range(_hotbar.size()):
 		var d: Dictionary = GameState.get_slot(i)
 		_hotbar[i].dream_tint = GameState.is_dream()

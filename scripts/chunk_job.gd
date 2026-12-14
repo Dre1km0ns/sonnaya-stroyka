@@ -1,4 +1,5 @@
 extends RefCounted
+const GL := preload("res://scripts/gallery_layout.gd")
 ## Чистый генератор: собственные кеши + неизменяемый снимок данных. Ни одного Node/SceneTree.
 const BlockTex = preload("res://scripts/block_tex.gd")
 const LAKE_DEPTH := 1.0
@@ -49,6 +50,7 @@ func configure(data: Dictionary) -> void:
 	is_dream_layer = data.dream
 	panorama_mode = data.panorama
 	dev_mode = data.dev
+	_gal_on = GL.active(int(_seed), is_dream_layer, panorama_mode)
 	removed = data.removed
 	eggs = data.eggs
 	collected = data.collected
@@ -104,6 +106,7 @@ func chunk_origin(coord: Vector2i) -> Vector3:
 	return Vector3(coord.x * chunk_size, 0.0, coord.y * chunk_size)
 
 func height_at(wx: int, wz: int) -> int:
+	if _gal_on: return 0   # v0.27: галерея (сид 12) — плоская
 	## Редкие холмы, v0.7 — до 6 уровней (чуть выше). Зависит от сида мира.
 	if absi(wx) <= 14 and absi(wz) <= 14:
 		return 0
@@ -132,6 +135,7 @@ func walk_height_at(wx: int, wz: int) -> int:
 	return h
 
 func chunk_has_lake(coord: Vector2i) -> bool:
+	if _gal_on: return coord == GL.LAKE_CHUNK
 	if _is_settlement(coord):
 		return false
 	# v0.22.1: у спавна (|x|, |z| ≤ 14 — четыре чанка вокруг 0,0) озёр нет: вода не лезет под лагерь.
@@ -140,6 +144,7 @@ func chunk_has_lake(coord: Vector2i) -> bool:
 	return maxi(absi(coord.x), absi(coord.y)) >= 1 and _chunk_hash(coord, 11) > 0.82
 
 func chunk_has_ruin(coord: Vector2i) -> bool:
+	if _gal_on: return coord == GL.RUIN_CHUNK
 	if _is_settlement(coord):
 		return true
 	return maxi(absi(coord.x), absi(coord.y)) >= 1 and _chunk_hash(coord, 29) > RUIN_HASH_THRESHOLD
@@ -171,6 +176,7 @@ func _chunk_hash(coord: Vector2i, salt: int = 0) -> float:
 	return _hash01(coord.x * 131 + salt, coord.y * 173 + salt * 7)
 
 func _plan_lake(coord: Vector2i) -> Dictionary:
+	if _gal_on: return GL.lake_cells(coord)
 	var cells := {}
 	if not chunk_has_lake(coord):
 		return cells
@@ -224,11 +230,13 @@ func _register_lake(coord: Vector2i, lake_cells: Dictionary, occupied: Dictionar
 	_lakes_by_chunk[coord] = locals
 
 func _is_settlement(coord: Vector2i) -> bool:
+	if _gal_on: return false
 	if is_dream_layer or maxi(absi(coord.x), absi(coord.y)) < 2:
 		return false
 	return (_seed == 6767676767 and coord == DEV_SETTLEMENT) or _chunk_hash(coord, 8127) > SETTLEMENT_THRESHOLD
 
 func ruin_plan(coord: Vector2i) -> Array:
+	if _gal_on: return GL.ruin_plan(coord)
 	var rng := _rng_for(coord, 8421)
 	var out: Array = []
 	if _is_settlement(coord):
@@ -300,6 +308,7 @@ func _add_wall(coord: Vector2i, w: Vector2i) -> void:
 # ---------------------------------------------------------------- деревья (v0.6)
 
 func tree_plan(coord: Vector2i) -> Array:
+	if _gal_on: return GL.tree_plan(coord)
 	## Детерминированные позиции деревьев чанка (зависят от сида): [{base: Vector2i local, h: int}].
 	## Деревья целиком внутри чанка (ствол 3..12 + крона r=2) и не ближе 5 клеток друг к другу.
 	var out: Array = []
@@ -475,6 +484,7 @@ func _build_chunk_geometry(coord: Vector2i, lake_cells: Dictionary, solids: Dict
 	return {"stream":st,"boxes":body,"water":water_arrays(lake_cells),"air":_air_for_result}
 
 func _add_reagents(root: Array, coord: Vector2i, occupied: Dictionary) -> void:
+	if _gal_on: return
 	if is_dream_layer:
 		return
 	var has_ruin := _ruin_centers.has(coord)
@@ -574,7 +584,14 @@ static func depth_kind(y: int) -> String:
 	return "stone" if y > -18 else "deep_stone"
 
 func _caves_enabled() -> bool:
-	return not is_dream_layer and not panorama_mode
+	return not is_dream_layer and not panorama_mode and not _gal_on
+
+
+var _gal_on := false   # v0.27: дев-сид 12 «Галерея» (только Явь); считается в setup/configure — height_at горячий
+
+
+func _gal() -> bool:
+	return _gal_on
 
 func _rng_for(src: Vector2i, salt: int) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()

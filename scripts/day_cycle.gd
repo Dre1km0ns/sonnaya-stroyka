@@ -102,6 +102,8 @@ func night_blend() -> float:
 
 func _process(delta: float) -> void:
 	time_of_day += GameState.advance_wake_clock(delta) if GameState else delta
+	if GameState and GameState.gallery and GameState.gallery_daylock:
+		time_of_day = GameState.GALLERY_DAY_TIME   # v0.27: галерея (сид 12) — вечный полдень
 	if GameState:
 		GameState.day_time = time_of_day
 		if GameState.has_method("notify_night_from_time"):

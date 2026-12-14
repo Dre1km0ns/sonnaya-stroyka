@@ -112,6 +112,10 @@ const MAIN_INV_SIZE := 27
 const ITEM_SLOT_COUNT := 36
 const MOBS_UNLOCK_AT_EXITS := 2
 const DEV_SEED := 6767676767
+const GALLERY_SEED := 12          # v0.27 (t161u): второй дев-сид — «Галерея» моделей и блоков
+const GALLERY_DAY_TIME := 360.0   # полдень (12:00)
+var gallery := false
+var gallery_daylock := true       # в галерее время стоит на полудне (консоль: gallery время)
 const INF_COUNT := 999999
 const RESOURCE_IDS: Array[String] = ["reagent1", "reagent2", "reagent3", "dust"]
 
@@ -207,6 +211,8 @@ func wake_time_scale() -> float:
 
 func advance_wake_clock(delta: float) -> float:
 	## Возвращает, на сколько секунд сдвинуть часы Яви за кадр.
+	if gallery and gallery_daylock:
+		return 0.0   # v0.27: галерея — часы стоят (полдень ставит day_cycle)
 	var scaled := delta * wake_time_scale()
 	if is_dream():
 		wake_time_skipped += scaled
@@ -362,6 +368,8 @@ func reset_state() -> void:
 	transfer_ui_open=false
 	god_mode = false
 	dev_fly = false
+	gallery = false
+	gallery_daylock = true
 	storage_open = false
 	mother_defeated = false
 	dream_bonus_seconds = 0.0
@@ -458,12 +466,22 @@ func begin_world(wname: String, folder: String, stext: String, sv: int, is_peace
 	world_seed = sv
 	world_seed_wake = sv
 	world_seed_dream = derive_dream_seed(sv)
-	dev_mode = sv == DEV_SEED
-	peaceful = is_peaceful
+	dev_mode = sv == DEV_SEED or sv == GALLERY_SEED
+	gallery = sv == GALLERY_SEED
+	gallery_daylock = true
+	peaceful = is_peaceful or gallery   # v0.27: в галерее нет мобов, ночных атак и боссов
+	if gallery:
+		day_time = GALLERY_DAY_TIME
+		creation_spawn = Vector3(3, 2, 2)
+		spawn_point = creation_spawn
 	# v0.11: стартовый кошель — гарантированный первый верстак/якорь без фарма.
 	pouch["reagent1"] = START_REAGENT1
 	if dev_mode:
 		_fill_dev_inventory()
+
+
+func is_dev_console_seed() -> bool:
+	return world_seed == DEV_SEED or world_seed == GALLERY_SEED
 
 
 func is_dev() -> bool:
@@ -1966,9 +1984,13 @@ func block_display_name(kind: String) -> String:
 			return ItemDB.display_name(kind, "Блок")
 
 
-func is_placeable_block(id: String) -> bool:
-	return id in ["bedrock", "drift", "mouth", "workbench", "ruin", "log", "leaves", "planks",
+## v0.27: список ставимых блоков — его же читает галерея (сид 12), новые блоки попадают туда сами.
+const PLACEABLE_BLOCKS := ["bedrock", "drift", "mouth", "workbench", "ruin", "log", "leaves", "planks",
 		"stone", "deep_stone", "dirt", "sand", "nest", "bed", "lathe", "sawmill", "alchemy", "idea_catcher", "chest", "door", "mossy_ruin", "strut", "metal_ore"]
+
+
+func is_placeable_block(id: String) -> bool:
+	return id in PLACEABLE_BLOCKS
 
 
 func add_mined_block(kind: String, amount: int = 1) -> void:
