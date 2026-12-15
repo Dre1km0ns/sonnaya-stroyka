@@ -14,7 +14,7 @@ enum S { SPAWN, UNDER, TELEGRAPH, BURST, REST, STUNNED, DIVE, CAVEIN, COIL, CONS
 const STATE_NAMES := ["SPAWN", "UNDER", "TELEGRAPH", "BURST", "REST", "STUNNED", "DIVE", "CAVEIN", "COIL", "CONSTRICT", "TRANSITION", "LEAVING", "DEAD"]
 
 # ---- баланс (см. дизайн-док, раздел 3)
-const MAX_HP := 2100                   # v0.11: TTK ≈ 150 с при 3 факелах (было 2850 ≈ 210 с)
+const MAX_HP := 2100                   # v0.28: TTK ≈ 61 с при 3 факелах на Нормальном, ≈ 95 с на Эксперте (tools/v028_anaconda_ttk.gd; до v0.28 ≈ 314 с)
 const P2_AT := MAX_HP * 66 / 100       # 66%
 const P3_AT := MAX_HP * 33 / 100       # 33%
 const SEGMENTS := 15
@@ -48,9 +48,22 @@ const TRANSITION_TIME := 2.0
 # ---- свет
 const TORCH_RADIUS := 3.5
 const HELD_TORCH_RADIUS := 2.5
-const HEAD_LIGHT_DPS := 6.0            # за каждую зону света (макс. 2 зоны)
-const BODY_LIGHT_DPS := 1.5            # за сегмент в свете (макс. 4 сегмента)
+const HEAD_LIGHT_DPS := 36.0          # v0.28: было 6.0 — за каждую зону света (макс. 2 зоны)
+const BODY_LIGHT_DPS := 9.0           # v0.28: было 1.5 — за сегмент в свете (макс. 4 сегмента)
 const STUN_MULT := 2.0
+## v0.28: модель оценки TTK для консоли «anaconda ttk». Замер ботом (tools/v028_anaconda_ttk.gd, 3 факела):
+## голова в свете ~46 % боя, обычно под 2 зонами + 1 сегмент тела; +4 с неуязвимости на двух переходах фаз.
+const TTK_LIT_SHARE := 0.46
+const TTK_TRANSITIONS := 4.0
+const TTK_MEASURED := {"normal": 61.3, "expert": 94.8}
+
+
+static func typical_light_dps() -> float:
+	return TTK_LIT_SHARE * (HEAD_LIGHT_DPS * 2.0 + BODY_LIGHT_DPS * 1.0)
+
+
+static func estimate_ttk(hp_total: float) -> float:
+	return TTK_TRANSITIONS + hp_total / maxf(0.01, typical_light_dps())
 ## v0.22: стан от света убран совсем (свет только жжёт). Агрессия на факелы: если рядом с ней больше трёх
 ## поставленных факелов, она ныряет к ним и выныривает прямо под факелом, ломая все факелы в радиусе укуса.
 const TORCH_AGGRO_RADIUS := 8.0

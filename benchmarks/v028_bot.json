@@ -1,0 +1,82 @@
+{
+  "dream_blocks": 1334,
+  "fails": [],
+  "frame_ms_max": 1237.26,
+  "frame_ms_max_ingame": 132,
+  "frame_ms_p50": 3.63,
+  "frame_ms_p95": 8.04,
+  "frame_ms_p99": 18.07,
+  "frames": 150544,
+  "loads": 5,
+  "log": 32,
+  "milestones": [
+    "first_dream",
+    "dream_tools",
+    "dream_build",
+    "first_anchor",
+    "first_transfer",
+    "tutorial",
+    "reagents",
+    "workbench",
+    "imprint",
+    "trial",
+    "palette_copy",
+    "trial_built",
+    "patch",
+    "dream_request",
+    "archive",
+    "zone"
+  ],
+  "minutes_game": 41.82,
+  "nights": 2,
+  "real_seconds": 579.2,
+  "requests": 1,
+  "saves": 5,
+  "static_mem_mb": 151.1,
+  "trials": 12,
+  "tutorial_minutes": 0.08,
+  "tutorial_step_seconds": {},
+  "wake_blocks": 1180,
+  "worst_frames": [
+    [
+      1237,
+      0.0,
+      "старт"
+    ],
+    [
+      742,
+      0.0,
+      "старт"
+    ],
+    [
+      656,
+      0.0,
+      "старт"
+    ],
+    [
+      237,
+      0.0,
+      "старт"
+    ],
+    [
+      132,
+      3.09,
+      "Сон: каменный дом 9×9 выдержал испытание"
+    ],
+    [
+      57,
+      0.18,
+      "обучение: пробуждение, верстак в Яви"
+    ],
+    [
+      54,
+      27.78,
+      "цикл 3: башня 5×4×5"
+    ],
+    [
+      54,
+      29.28,
+      "сейв/загрузка цикл 3"
+    ]
+  ]
+}

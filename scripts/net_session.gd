@@ -11,7 +11,7 @@ signal lan_found(list: Array)
 
 const PORT := 24567
 const DISC_PORT := 24568
-const PROTO := "0.27"   # v0.27: одна версия протокола на весь 0.27 — разные сборки не смешиваются
+const PROTO := "0.28"   # v0.28: одна версия протокола на весь 0.28 — разные сборки не смешиваются
 const MAX_PLAYERS := 4
 const SYNC_SEC := 0.25
 const POS_SEC := 1.0 / 15.0

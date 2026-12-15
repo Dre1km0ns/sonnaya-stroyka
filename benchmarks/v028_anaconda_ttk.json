@@ -1,0 +1,196 @@
+{
+  "rows": [
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.44,
+      "max_hp": 2100,
+      "seed": 7000,
+      "sword_swings": 56,
+      "t": 60.2,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.46,
+      "max_hp": 2100,
+      "seed": 7001,
+      "sword_swings": 47,
+      "t": 61.5,
+      "torches_replaced": 1,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.45,
+      "max_hp": 2100,
+      "seed": 7002,
+      "sword_swings": 59,
+      "t": 64.2,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.46,
+      "max_hp": 2100,
+      "seed": 7003,
+      "sword_swings": 55,
+      "t": 61.0,
+      "torches_replaced": 1,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.46,
+      "max_hp": 2100,
+      "seed": 7004,
+      "sword_swings": 58,
+      "t": 61.4,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.47,
+      "max_hp": 2100,
+      "seed": 7005,
+      "sword_swings": 64,
+      "t": 63.3,
+      "torches_replaced": 3,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.46,
+      "max_hp": 2100,
+      "seed": 7006,
+      "sword_swings": 58,
+      "t": 55.0,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "normal",
+      "end": "killed",
+      "lit_share": 0.47,
+      "max_hp": 2100,
+      "seed": 7007,
+      "sword_swings": 63,
+      "t": 63.5,
+      "torches_replaced": 3,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.5,
+      "max_hp": 3675,
+      "seed": 7000,
+      "sword_swings": 85,
+      "t": 88.1,
+      "torches_replaced": 3,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.48,
+      "max_hp": 3675,
+      "seed": 7001,
+      "sword_swings": 85,
+      "t": 100.7,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.49,
+      "max_hp": 3675,
+      "seed": 7002,
+      "sword_swings": 94,
+      "t": 100.3,
+      "torches_replaced": 4,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.48,
+      "max_hp": 3675,
+      "seed": 7003,
+      "sword_swings": 87,
+      "t": 96.4,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.48,
+      "max_hp": 3675,
+      "seed": 7004,
+      "sword_swings": 87,
+      "t": 91.2,
+      "torches_replaced": 2,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.5,
+      "max_hp": 3675,
+      "seed": 7005,
+      "sword_swings": 93,
+      "t": 89.2,
+      "torches_replaced": 5,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.5,
+      "max_hp": 3675,
+      "seed": 7006,
+      "sword_swings": 90,
+      "t": 92.8,
+      "torches_replaced": 4,
+      "weapon_damage": 0
+    },
+    {
+      "diff": "expert",
+      "end": "killed",
+      "lit_share": 0.47,
+      "max_hp": 3675,
+      "seed": 7007,
+      "sword_swings": 101,
+      "t": 99.4,
+      "torches_replaced": 3,
+      "weapon_damage": 0
+    }
+  ],
+  "summary": {
+    "expert": {
+      "avg": 94.8,
+      "kills": 8,
+      "max": 100.7,
+      "min": 88.1,
+      "runs": 8
+    },
+    "normal": {
+      "avg": 61.3,
+      "kills": 8,
+      "max": 64.2,
+      "min": 55.0,
+      "runs": 8
+    }
+  }
+}
